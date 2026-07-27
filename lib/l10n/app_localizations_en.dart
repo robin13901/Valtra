@@ -984,4 +984,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get perPerson => 'Per person';
+
+  @override
+  String get meterResetTitle => 'Meter changed?';
+
+  @override
+  String meterResetMessage(String previousValue) {
+    return 'The value is lower than the last reading ($previousValue). Was the meter changed or reset?';
+  }
+
+  @override
+  String get oldMeterFinalValue => 'Final value of old meter (optional)';
+
+  @override
+  String get oldMeterFinalValueHelper =>
+      'Leave empty if unknown — consumption for that period will be shown as a gap.';
+
+  @override
+  String oldMeterFinalValueTooLow(String value) {
+    return 'Must be >= $value';
+  }
+
+  @override
+  String get confirmReset => 'Confirm change';
+
+  @override
+  String get newCounterStarted => 'New counter started';
+
+  @override
+  String get meterChanged => 'Meter changed';
 }

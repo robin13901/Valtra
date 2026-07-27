@@ -22,6 +22,7 @@ import '../widgets/charts/year_comparison_chart.dart';
 import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/electricity_reading_form_dialog.dart';
+import '../widgets/dialogs/meter_reset_dialog.dart';
 import '../widgets/liquid_glass_widgets.dart';
 
 /// Screen displaying electricity readings with bottom navigation
@@ -349,7 +350,29 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
     final result = await ElectricityReadingFormDialog.show(context);
     if (result == null) return;
 
-    // Validate against previous reading
+    // A value lower than the previous reading is treated as a possible meter
+    // reset rather than an error.
+    final resetPrev = await provider.checkResetCandidate(
+      result.valueKwh,
+      result.timestamp,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueKwh,
+        previousValue: resetPrev,
+        unit: l10n.kWh,
+      );
+      if (reset == null) return; // cancelled
+      await provider.addReadingWithReset(
+        result.timestamp,
+        result.valueKwh,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
+
+    // Validate the upper bound (edit-mode / next reading) for the normal case.
     final validationError = await provider.validateReading(
       result.valueKwh,
       result.timestamp,
@@ -390,7 +413,30 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
     );
     if (result == null) return;
 
-    // Validate against previous/next readings
+    // A value lower than the previous reading is treated as a possible reset.
+    final resetPrev = await provider.checkResetCandidate(
+      result.valueKwh,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueKwh,
+        previousValue: resetPrev,
+        unit: l10n.kWh,
+      );
+      if (reset == null) return; // cancelled
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.valueKwh,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
+
+    // Validate against next reading (upper bound).
     final validationError = await provider.validateReading(
       result.valueKwh,
       result.timestamp,
@@ -524,7 +570,26 @@ class _ReadingCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              if (item.delta != null)
+              if (item.isReset) ...[
+                Text(
+                  l10n.newCounterStarted,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.ultraViolet,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (item.delta != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.consumptionSince(
+                        ValtraNumberFormat.consumption(item.delta!, locale)),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.electricityColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ] else if (item.delta != null)
                 Text(
                   l10n.consumptionSince(
                       ValtraNumberFormat.consumption(item.delta!, locale)),

@@ -416,5 +416,23 @@
     }
   },
   "total": "Gesamt",
-  "perPerson": "Pro Person"
+  "perPerson": "Pro Person",
+  "meterResetTitle": "Zähler gewechselt?",
+  "meterResetMessage": "Der Wert ist niedriger als die letzte Ablesung ({previousValue}). Wurde der Zähler gewechselt oder zurückgesetzt?",
+  "@meterResetMessage": {
+    "placeholders": {
+      "previousValue": { "type": "String" }
+    }
+  },
+  "oldMeterFinalValue": "Endstand des alten Zählers (optional)",
+  "oldMeterFinalValueHelper": "Leer lassen, wenn unbekannt — der Verbrauch für diesen Zeitraum wird als Lücke dargestellt.",
+  "oldMeterFinalValueTooLow": "Muss >= {value} sein",
+  "@oldMeterFinalValueTooLow": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "confirmReset": "Wechsel bestätigen",
+  "newCounterStarted": "Neuer Zähler gestartet",
+  "meterChanged": "Zählerwechsel"
 }

@@ -482,5 +482,23 @@
     }
   },
   "total": "Total",
-  "perPerson": "Per person"
+  "perPerson": "Per person",
+  "meterResetTitle": "Meter changed?",
+  "meterResetMessage": "The value is lower than the last reading ({previousValue}). Was the meter changed or reset?",
+  "@meterResetMessage": {
+    "placeholders": {
+      "previousValue": { "type": "String" }
+    }
+  },
+  "oldMeterFinalValue": "Final value of old meter (optional)",
+  "oldMeterFinalValueHelper": "Leave empty if unknown — consumption for that period will be shown as a gap.",
+  "oldMeterFinalValueTooLow": "Must be >= {value}",
+  "@oldMeterFinalValueTooLow": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "confirmReset": "Confirm change",
+  "newCounterStarted": "New counter started",
+  "meterChanged": "Meter changed"
 }

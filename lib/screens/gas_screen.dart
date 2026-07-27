@@ -21,6 +21,7 @@ import '../widgets/charts/year_comparison_chart.dart';
 import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/gas_reading_form_dialog.dart';
+import '../widgets/dialogs/meter_reset_dialog.dart';
 import '../widgets/liquid_glass_widgets.dart';
 
 /// Screen displaying gas readings with bottom navigation
@@ -332,6 +333,26 @@ class _GasScreenState extends State<GasScreen> {
     final result = await GasReadingFormDialog.show(context);
     if (result == null) return;
 
+    final resetPrev = await provider.checkResetCandidate(
+      result.valueCubicMeters,
+      result.timestamp,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueCubicMeters,
+        previousValue: resetPrev,
+        unit: l10n.cubicMeters,
+      );
+      if (reset == null) return;
+      await provider.addReadingWithReset(
+        result.timestamp,
+        result.valueCubicMeters,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
+
     final validationError = await provider.validateReading(
       result.valueCubicMeters,
       result.timestamp,
@@ -370,6 +391,28 @@ class _GasScreenState extends State<GasScreen> {
       reading: reading,
     );
     if (result == null) return;
+
+    final resetPrev = await provider.checkResetCandidate(
+      result.valueCubicMeters,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueCubicMeters,
+        previousValue: resetPrev,
+        unit: l10n.cubicMeters,
+      );
+      if (reset == null) return;
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.valueCubicMeters,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
 
     final validationError = await provider.validateReading(
       result.valueCubicMeters,
@@ -505,7 +548,26 @@ class _GasReadingCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              if (item.delta != null)
+              if (item.isReset) ...[
+                Text(
+                  l10n.newCounterStarted,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.ultraViolet,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (item.delta != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.gasConsumptionSince(
+                        ValtraNumberFormat.consumption(item.delta!, locale)),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.gasColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ] else if (item.delta != null)
                 Text(
                   l10n.gasConsumptionSince(
                       ValtraNumberFormat.consumption(item.delta!, locale)),

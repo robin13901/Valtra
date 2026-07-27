@@ -21,6 +21,7 @@ import '../widgets/charts/monthly_summary_card.dart';
 import '../widgets/charts/year_comparison_chart.dart';
 import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
+import '../widgets/dialogs/meter_reset_dialog.dart';
 import '../widgets/dialogs/water_meter_form_dialog.dart';
 import '../widgets/dialogs/water_reading_form_dialog.dart';
 import '../widgets/liquid_glass_widgets.dart';
@@ -578,7 +579,24 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
                       ValtraNumberFormat.dateTime(reading.timestamp, locale),
                       style: theme.textTheme.bodySmall,
                     ),
-                    if (delta != null)
+                    if (reading.isReset) ...[
+                      Text(
+                        l10n.newCounterStarted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.ultraViolet,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (delta != null)
+                        Text(
+                          l10n.waterConsumptionSince(
+                              ValtraNumberFormat.waterReading(delta, locale)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.waterColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ] else if (delta != null)
                       Text(
                         l10n.waterConsumptionSince(ValtraNumberFormat.waterReading(delta, locale)),
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -764,7 +782,25 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
                       ValtraNumberFormat.dateTime(item.timestamp, locale),
                       style: theme.textTheme.bodySmall,
                     ),
-                    if (item.delta != null)
+                    if (item.isReset) ...[
+                      Text(
+                        l10n.newCounterStarted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.ultraViolet,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.delta != null)
+                        Text(
+                          l10n.waterConsumptionSince(
+                              ValtraNumberFormat.waterReading(
+                                  item.delta!, locale)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.waterColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ] else if (item.delta != null)
                       Text(
                         l10n.waterConsumptionSince(ValtraNumberFormat.waterReading(item.delta!, locale)),
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -897,7 +933,30 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
     final result = await WaterReadingFormDialog.show(context);
     if (result == null || !context.mounted) return;
 
-    // Validate against previous reading
+    // A value lower than the previous reading is treated as a possible reset.
+    final resetPrev = await provider.checkResetCandidate(
+      widget.meter.id,
+      result.valueCubicMeters,
+      result.timestamp,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueCubicMeters,
+        previousValue: resetPrev,
+        unit: l10n.cubicMeters,
+      );
+      if (reset == null) return;
+      await provider.addReadingWithReset(
+        widget.meter.id,
+        result.timestamp,
+        result.valueCubicMeters,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
+
+    // Validate against next reading (upper bound)
     final error = await provider.validateReading(
       widget.meter.id,
       result.valueCubicMeters,
@@ -932,6 +991,29 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
       reading: reading,
     );
     if (result == null || !context.mounted) return;
+
+    final resetPrev = await provider.checkResetCandidate(
+      widget.meter.id,
+      result.valueCubicMeters,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueCubicMeters,
+        previousValue: resetPrev,
+        unit: l10n.cubicMeters,
+      );
+      if (reset == null) return;
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.valueCubicMeters,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
 
     // Validate against surrounding readings
     final error = await provider.validateReading(
@@ -977,6 +1059,29 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
       reading: reading,
     );
     if (result == null || !context.mounted) return;
+
+    final resetPrev = await provider.checkResetCandidate(
+      widget.meter.id,
+      result.valueCubicMeters,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.valueCubicMeters,
+        previousValue: resetPrev,
+        unit: l10n.cubicMeters,
+      );
+      if (reset == null) return;
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.valueCubicMeters,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
 
     final error = await provider.validateReading(
       widget.meter.id,

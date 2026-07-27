@@ -23,6 +23,7 @@ import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/heating_meter_form_dialog.dart';
 import '../widgets/dialogs/heating_reading_form_dialog.dart';
+import '../widgets/dialogs/meter_reset_dialog.dart';
 import '../widgets/liquid_glass_widgets.dart';
 
 /// Screen displaying heating meters grouped by room with bottom navigation
@@ -704,7 +705,24 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
                       ValtraNumberFormat.dateTime(reading.timestamp, locale),
                       style: theme.textTheme.bodySmall,
                     ),
-                    if (delta != null)
+                    if (reading.isReset) ...[
+                      Text(
+                        l10n.newCounterStarted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.ultraViolet,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (delta != null)
+                        Text(
+                          l10n.heatingConsumptionSince(
+                              ValtraNumberFormat.consumption(delta, locale)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.heatingColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ] else if (delta != null)
                       Text(
                         l10n.heatingConsumptionSince(
                             ValtraNumberFormat.consumption(delta, locale)),
@@ -893,7 +911,25 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
                       ValtraNumberFormat.dateTime(item.timestamp, locale),
                       style: theme.textTheme.bodySmall,
                     ),
-                    if (item.delta != null)
+                    if (item.isReset) ...[
+                      Text(
+                        l10n.newCounterStarted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.ultraViolet,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.delta != null)
+                        Text(
+                          l10n.heatingConsumptionSince(
+                              ValtraNumberFormat.consumption(
+                                  item.delta!, locale)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.heatingColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ] else if (item.delta != null)
                       Text(
                         l10n.heatingConsumptionSince(
                             ValtraNumberFormat.consumption(item.delta!, locale)),
@@ -1037,6 +1073,28 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
     final result = await HeatingReadingFormDialog.show(context);
     if (result == null || !context.mounted) return;
 
+    final resetPrev = await provider.checkResetCandidate(
+      meter.id,
+      result.value,
+      result.timestamp,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.value,
+        previousValue: resetPrev,
+        unit: '',
+      );
+      if (reset == null) return;
+      await provider.addReadingWithReset(
+        meter.id,
+        result.timestamp,
+        result.value,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
+
     final error = await provider.validateReading(
       meter.id,
       result.value,
@@ -1073,6 +1131,29 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
       reading: reading,
     );
     if (result == null || !context.mounted) return;
+
+    final resetPrev = await provider.checkResetCandidate(
+      meter.id,
+      result.value,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.value,
+        previousValue: resetPrev,
+        unit: '',
+      );
+      if (reset == null) return;
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.value,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
 
     final error = await provider.validateReading(
       meter.id,
@@ -1119,6 +1200,29 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
       reading: reading,
     );
     if (result == null || !context.mounted) return;
+
+    final resetPrev = await provider.checkResetCandidate(
+      meter.id,
+      result.value,
+      result.timestamp,
+      excludeId: reading.id,
+    );
+    if (resetPrev != null && context.mounted) {
+      final reset = await MeterResetDialog.show(
+        context,
+        newValue: result.value,
+        previousValue: resetPrev,
+        unit: '',
+      );
+      if (reset == null) return;
+      await provider.updateReadingWithReset(
+        reading.id,
+        result.timestamp,
+        result.value,
+        previousMeterValue: reset.previousMeterValue,
+      );
+      return;
+    }
 
     final error = await provider.validateReading(
       meter.id,

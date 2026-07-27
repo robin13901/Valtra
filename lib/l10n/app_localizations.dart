@@ -1837,6 +1837,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Per person'**
   String get perPerson;
+
+  /// No description provided for @meterResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meter changed?'**
+  String get meterResetTitle;
+
+  /// No description provided for @meterResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The value is lower than the last reading ({previousValue}). Was the meter changed or reset?'**
+  String meterResetMessage(String previousValue);
+
+  /// No description provided for @oldMeterFinalValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Final value of old meter (optional)'**
+  String get oldMeterFinalValue;
+
+  /// No description provided for @oldMeterFinalValueHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty if unknown — consumption for that period will be shown as a gap.'**
+  String get oldMeterFinalValueHelper;
+
+  /// No description provided for @oldMeterFinalValueTooLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be >= {value}'**
+  String oldMeterFinalValueTooLow(String value);
+
+  /// No description provided for @confirmReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm change'**
+  String get confirmReset;
+
+  /// No description provided for @newCounterStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'New counter started'**
+  String get newCounterStarted;
+
+  /// No description provided for @meterChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Meter changed'**
+  String get meterChanged;
 }
 
 class _AppLocalizationsDelegate

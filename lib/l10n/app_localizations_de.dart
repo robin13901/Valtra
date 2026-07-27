@@ -987,4 +987,33 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get perPerson => 'Pro Person';
+
+  @override
+  String get meterResetTitle => 'Zähler gewechselt?';
+
+  @override
+  String meterResetMessage(String previousValue) {
+    return 'Der Wert ist niedriger als die letzte Ablesung ($previousValue). Wurde der Zähler gewechselt oder zurückgesetzt?';
+  }
+
+  @override
+  String get oldMeterFinalValue => 'Endstand des alten Zählers (optional)';
+
+  @override
+  String get oldMeterFinalValueHelper =>
+      'Leer lassen, wenn unbekannt — der Verbrauch für diesen Zeitraum wird als Lücke dargestellt.';
+
+  @override
+  String oldMeterFinalValueTooLow(String value) {
+    return 'Muss >= $value sein';
+  }
+
+  @override
+  String get confirmReset => 'Wechsel bestätigen';
+
+  @override
+  String get newCounterStarted => 'Neuer Zähler gestartet';
+
+  @override
+  String get meterChanged => 'Zählerwechsel';
 }
