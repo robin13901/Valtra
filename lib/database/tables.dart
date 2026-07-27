@@ -21,6 +21,14 @@ class ElectricityReadings extends Table {
   IntColumn get householdId => integer().references(Households, #id)();
   DateTimeColumn get timestamp => dateTime()();
   RealColumn get valueKwh => real()();
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  BoolColumn get isReset => boolean().withDefault(const Constant(false))();
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  RealColumn get previousMeterValue => real().nullable()();
 }
 
 /// Gas meter readings - one main meter per household
@@ -30,6 +38,14 @@ class GasReadings extends Table {
   IntColumn get householdId => integer().references(Households, #id)();
   DateTimeColumn get timestamp => dateTime()();
   RealColumn get valueCubicMeters => real()();
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  BoolColumn get isReset => boolean().withDefault(const Constant(false))();
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  RealColumn get previousMeterValue => real().nullable()();
 }
 
 /// Water meters - multiple per household (cold, hot, etc.)
@@ -48,6 +64,14 @@ class WaterReadings extends Table {
   IntColumn get waterMeterId => integer().references(WaterMeters, #id)();
   DateTimeColumn get timestamp => dateTime()();
   RealColumn get valueCubicMeters => real()();
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  BoolColumn get isReset => boolean().withDefault(const Constant(false))();
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  RealColumn get previousMeterValue => real().nullable()();
 }
 
 /// Heating meters - multiple per household, assigned to rooms.
@@ -66,6 +90,14 @@ class HeatingReadings extends Table {
   IntColumn get heatingMeterId => integer().references(HeatingMeters, #id)();
   DateTimeColumn get timestamp => dateTime()();
   RealColumn get value => real()();
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  BoolColumn get isReset => boolean().withDefault(const Constant(false))();
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  RealColumn get previousMeterValue => real().nullable()();
 }
 
 /// Rooms - for organizing smart plugs within a household

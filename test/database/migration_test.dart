@@ -655,7 +655,7 @@ void main() {
       });
     });
 
-    group('Fresh install at v5', () {
+    group('Fresh install at v6', () {
       test('fresh database creates all tables without migration', () async {
         final db = AppDatabase(NativeDatabase.memory());
 
@@ -701,6 +701,83 @@ void main() {
             .getSingle();
         expect(consumption.month.month, 3);
         expect(consumption.valueKwh, 5.5);
+
+        await db.close();
+      });
+
+      test('reading with reset flags round-trips on fresh v6 schema', () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        final householdId = await db.into(db.households).insert(
+              HouseholdsCompanion.insert(name: 'Reset Home', personCount: 1),
+            );
+        final readingId = await db.into(db.electricityReadings).insert(
+              ElectricityReadingsCompanion.insert(
+                householdId: householdId,
+                timestamp: DateTime(2026, 7, 25),
+                valueKwh: 51.0,
+                isReset: const Value(true),
+                previousMeterValue: const Value(4500.0),
+              ),
+            );
+
+        final reading = await (db.select(db.electricityReadings)
+              ..where((r) => r.id.equals(readingId)))
+            .getSingle();
+        expect(reading.isReset, true);
+        expect(reading.previousMeterValue, 4500.0);
+
+        await db.close();
+      });
+    });
+
+    group('Migration to v6: meter reset columns', () {
+      test('reset columns added to all four reading tables after migration',
+          () async {
+        final db = _createMigratingDatabase(
+          populateV2: (exec) {
+            exec('INSERT INTO households (id, name) VALUES (?, ?)', [1, 'Home']);
+            exec(
+              'INSERT INTO electricity_readings (id, household_id, timestamp, value_kwh) VALUES (?, ?, ?, ?)',
+              [1, 1, _epoch(DateTime(2024, 1, 1)), 100.0],
+            );
+          },
+        );
+
+        for (final table in [
+          'electricity_readings',
+          'gas_readings',
+          'water_readings',
+          'heating_readings',
+        ]) {
+          final info =
+              await db.customSelect('PRAGMA table_info($table)').get();
+          final columns = info.map((r) => r.read<String>('name')).toList();
+          expect(columns, contains('is_reset'),
+              reason: '$table should have is_reset');
+          expect(columns, contains('previous_meter_value'),
+              reason: '$table should have previous_meter_value');
+        }
+
+        await db.close();
+      });
+
+      test('pre-existing rows default to is_reset = false after migration',
+          () async {
+        final db = _createMigratingDatabase(
+          populateV2: (exec) {
+            exec('INSERT INTO households (id, name) VALUES (?, ?)', [1, 'Home']);
+            exec(
+              'INSERT INTO electricity_readings (id, household_id, timestamp, value_kwh) VALUES (?, ?, ?, ?)',
+              [1, 1, _epoch(DateTime(2024, 1, 1)), 100.0],
+            );
+          },
+        );
+
+        final reading = await (db.select(db.electricityReadings)
+              ..where((r) => r.id.equals(1)))
+            .getSingle();
+        expect(reading.isReset, false);
+        expect(reading.previousMeterValue, isNull);
 
         await db.close();
       });

@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -146,6 +146,23 @@ class AppDatabase extends _$AppDatabase {
             await customStatement('DROP TABLE heating_meters');
             await customStatement(
                 'ALTER TABLE heating_meters_new RENAME TO heating_meters');
+          }
+          if (from < 6) {
+            // Add meter-reset support to all four reading tables. Additive
+            // columns with defaults so existing rows keep is_reset = false.
+            for (final table in [
+              'electricity_readings',
+              'gas_readings',
+              'water_readings',
+              'heating_readings',
+            ]) {
+              await customStatement(
+                'ALTER TABLE $table ADD COLUMN is_reset INTEGER NOT NULL DEFAULT 0',
+              );
+              await customStatement(
+                'ALTER TABLE $table ADD COLUMN previous_meter_value REAL',
+              );
+            }
           }
         },
       );

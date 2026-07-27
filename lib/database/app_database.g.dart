@@ -422,8 +422,41 @@ class $ElectricityReadingsTable extends ElectricityReadings
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isResetMeta = const VerificationMeta(
+    'isReset',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, householdId, timestamp, valueKwh];
+  late final GeneratedColumn<bool> isReset = GeneratedColumn<bool>(
+    'is_reset',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_reset" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _previousMeterValueMeta =
+      const VerificationMeta('previousMeterValue');
+  @override
+  late final GeneratedColumn<double> previousMeterValue =
+      GeneratedColumn<double>(
+        'previous_meter_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    householdId,
+    timestamp,
+    valueKwh,
+    isReset,
+    previousMeterValue,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -466,6 +499,21 @@ class $ElectricityReadingsTable extends ElectricityReadings
     } else if (isInserting) {
       context.missing(_valueKwhMeta);
     }
+    if (data.containsKey('is_reset')) {
+      context.handle(
+        _isResetMeta,
+        isReset.isAcceptableOrUnknown(data['is_reset']!, _isResetMeta),
+      );
+    }
+    if (data.containsKey('previous_meter_value')) {
+      context.handle(
+        _previousMeterValueMeta,
+        previousMeterValue.isAcceptableOrUnknown(
+          data['previous_meter_value']!,
+          _previousMeterValueMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -491,6 +539,14 @@ class $ElectricityReadingsTable extends ElectricityReadings
         DriftSqlType.double,
         data['${effectivePrefix}value_kwh'],
       )!,
+      isReset: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_reset'],
+      )!,
+      previousMeterValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}previous_meter_value'],
+      ),
     );
   }
 
@@ -506,11 +562,21 @@ class ElectricityReading extends DataClass
   final int householdId;
   final DateTime timestamp;
   final double valueKwh;
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  final bool isReset;
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  final double? previousMeterValue;
   const ElectricityReading({
     required this.id,
     required this.householdId,
     required this.timestamp,
     required this.valueKwh,
+    required this.isReset,
+    this.previousMeterValue,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -519,6 +585,10 @@ class ElectricityReading extends DataClass
     map['household_id'] = Variable<int>(householdId);
     map['timestamp'] = Variable<DateTime>(timestamp);
     map['value_kwh'] = Variable<double>(valueKwh);
+    map['is_reset'] = Variable<bool>(isReset);
+    if (!nullToAbsent || previousMeterValue != null) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue);
+    }
     return map;
   }
 
@@ -528,6 +598,10 @@ class ElectricityReading extends DataClass
       householdId: Value(householdId),
       timestamp: Value(timestamp),
       valueKwh: Value(valueKwh),
+      isReset: Value(isReset),
+      previousMeterValue: previousMeterValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousMeterValue),
     );
   }
 
@@ -541,6 +615,10 @@ class ElectricityReading extends DataClass
       householdId: serializer.fromJson<int>(json['householdId']),
       timestamp: serializer.fromJson<DateTime>(json['timestamp']),
       valueKwh: serializer.fromJson<double>(json['valueKwh']),
+      isReset: serializer.fromJson<bool>(json['isReset']),
+      previousMeterValue: serializer.fromJson<double?>(
+        json['previousMeterValue'],
+      ),
     );
   }
   @override
@@ -551,6 +629,8 @@ class ElectricityReading extends DataClass
       'householdId': serializer.toJson<int>(householdId),
       'timestamp': serializer.toJson<DateTime>(timestamp),
       'valueKwh': serializer.toJson<double>(valueKwh),
+      'isReset': serializer.toJson<bool>(isReset),
+      'previousMeterValue': serializer.toJson<double?>(previousMeterValue),
     };
   }
 
@@ -559,11 +639,17 @@ class ElectricityReading extends DataClass
     int? householdId,
     DateTime? timestamp,
     double? valueKwh,
+    bool? isReset,
+    Value<double?> previousMeterValue = const Value.absent(),
   }) => ElectricityReading(
     id: id ?? this.id,
     householdId: householdId ?? this.householdId,
     timestamp: timestamp ?? this.timestamp,
     valueKwh: valueKwh ?? this.valueKwh,
+    isReset: isReset ?? this.isReset,
+    previousMeterValue: previousMeterValue.present
+        ? previousMeterValue.value
+        : this.previousMeterValue,
   );
   ElectricityReading copyWithCompanion(ElectricityReadingsCompanion data) {
     return ElectricityReading(
@@ -573,6 +659,10 @@ class ElectricityReading extends DataClass
           : this.householdId,
       timestamp: data.timestamp.present ? data.timestamp.value : this.timestamp,
       valueKwh: data.valueKwh.present ? data.valueKwh.value : this.valueKwh,
+      isReset: data.isReset.present ? data.isReset.value : this.isReset,
+      previousMeterValue: data.previousMeterValue.present
+          ? data.previousMeterValue.value
+          : this.previousMeterValue,
     );
   }
 
@@ -582,13 +672,22 @@ class ElectricityReading extends DataClass
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueKwh: $valueKwh')
+          ..write('valueKwh: $valueKwh, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, householdId, timestamp, valueKwh);
+  int get hashCode => Object.hash(
+    id,
+    householdId,
+    timestamp,
+    valueKwh,
+    isReset,
+    previousMeterValue,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -596,7 +695,9 @@ class ElectricityReading extends DataClass
           other.id == this.id &&
           other.householdId == this.householdId &&
           other.timestamp == this.timestamp &&
-          other.valueKwh == this.valueKwh);
+          other.valueKwh == this.valueKwh &&
+          other.isReset == this.isReset &&
+          other.previousMeterValue == this.previousMeterValue);
 }
 
 class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
@@ -604,17 +705,23 @@ class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
   final Value<int> householdId;
   final Value<DateTime> timestamp;
   final Value<double> valueKwh;
+  final Value<bool> isReset;
+  final Value<double?> previousMeterValue;
   const ElectricityReadingsCompanion({
     this.id = const Value.absent(),
     this.householdId = const Value.absent(),
     this.timestamp = const Value.absent(),
     this.valueKwh = const Value.absent(),
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   });
   ElectricityReadingsCompanion.insert({
     this.id = const Value.absent(),
     required int householdId,
     required DateTime timestamp,
     required double valueKwh,
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   }) : householdId = Value(householdId),
        timestamp = Value(timestamp),
        valueKwh = Value(valueKwh);
@@ -623,12 +730,17 @@ class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
     Expression<int>? householdId,
     Expression<DateTime>? timestamp,
     Expression<double>? valueKwh,
+    Expression<bool>? isReset,
+    Expression<double>? previousMeterValue,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (householdId != null) 'household_id': householdId,
       if (timestamp != null) 'timestamp': timestamp,
       if (valueKwh != null) 'value_kwh': valueKwh,
+      if (isReset != null) 'is_reset': isReset,
+      if (previousMeterValue != null)
+        'previous_meter_value': previousMeterValue,
     });
   }
 
@@ -637,12 +749,16 @@ class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
     Value<int>? householdId,
     Value<DateTime>? timestamp,
     Value<double>? valueKwh,
+    Value<bool>? isReset,
+    Value<double?>? previousMeterValue,
   }) {
     return ElectricityReadingsCompanion(
       id: id ?? this.id,
       householdId: householdId ?? this.householdId,
       timestamp: timestamp ?? this.timestamp,
       valueKwh: valueKwh ?? this.valueKwh,
+      isReset: isReset ?? this.isReset,
+      previousMeterValue: previousMeterValue ?? this.previousMeterValue,
     );
   }
 
@@ -661,6 +777,12 @@ class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
     if (valueKwh.present) {
       map['value_kwh'] = Variable<double>(valueKwh.value);
     }
+    if (isReset.present) {
+      map['is_reset'] = Variable<bool>(isReset.value);
+    }
+    if (previousMeterValue.present) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue.value);
+    }
     return map;
   }
 
@@ -670,7 +792,9 @@ class ElectricityReadingsCompanion extends UpdateCompanion<ElectricityReading> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueKwh: $valueKwh')
+          ..write('valueKwh: $valueKwh, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
@@ -731,12 +855,40 @@ class $GasReadingsTable extends GasReadings
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isResetMeta = const VerificationMeta(
+    'isReset',
+  );
+  @override
+  late final GeneratedColumn<bool> isReset = GeneratedColumn<bool>(
+    'is_reset',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_reset" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _previousMeterValueMeta =
+      const VerificationMeta('previousMeterValue');
+  @override
+  late final GeneratedColumn<double> previousMeterValue =
+      GeneratedColumn<double>(
+        'previous_meter_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     householdId,
     timestamp,
     valueCubicMeters,
+    isReset,
+    previousMeterValue,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -783,6 +935,21 @@ class $GasReadingsTable extends GasReadings
     } else if (isInserting) {
       context.missing(_valueCubicMetersMeta);
     }
+    if (data.containsKey('is_reset')) {
+      context.handle(
+        _isResetMeta,
+        isReset.isAcceptableOrUnknown(data['is_reset']!, _isResetMeta),
+      );
+    }
+    if (data.containsKey('previous_meter_value')) {
+      context.handle(
+        _previousMeterValueMeta,
+        previousMeterValue.isAcceptableOrUnknown(
+          data['previous_meter_value']!,
+          _previousMeterValueMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -808,6 +975,14 @@ class $GasReadingsTable extends GasReadings
         DriftSqlType.double,
         data['${effectivePrefix}value_cubic_meters'],
       )!,
+      isReset: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_reset'],
+      )!,
+      previousMeterValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}previous_meter_value'],
+      ),
     );
   }
 
@@ -822,11 +997,21 @@ class GasReading extends DataClass implements Insertable<GasReading> {
   final int householdId;
   final DateTime timestamp;
   final double valueCubicMeters;
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  final bool isReset;
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  final double? previousMeterValue;
   const GasReading({
     required this.id,
     required this.householdId,
     required this.timestamp,
     required this.valueCubicMeters,
+    required this.isReset,
+    this.previousMeterValue,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -835,6 +1020,10 @@ class GasReading extends DataClass implements Insertable<GasReading> {
     map['household_id'] = Variable<int>(householdId);
     map['timestamp'] = Variable<DateTime>(timestamp);
     map['value_cubic_meters'] = Variable<double>(valueCubicMeters);
+    map['is_reset'] = Variable<bool>(isReset);
+    if (!nullToAbsent || previousMeterValue != null) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue);
+    }
     return map;
   }
 
@@ -844,6 +1033,10 @@ class GasReading extends DataClass implements Insertable<GasReading> {
       householdId: Value(householdId),
       timestamp: Value(timestamp),
       valueCubicMeters: Value(valueCubicMeters),
+      isReset: Value(isReset),
+      previousMeterValue: previousMeterValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousMeterValue),
     );
   }
 
@@ -857,6 +1050,10 @@ class GasReading extends DataClass implements Insertable<GasReading> {
       householdId: serializer.fromJson<int>(json['householdId']),
       timestamp: serializer.fromJson<DateTime>(json['timestamp']),
       valueCubicMeters: serializer.fromJson<double>(json['valueCubicMeters']),
+      isReset: serializer.fromJson<bool>(json['isReset']),
+      previousMeterValue: serializer.fromJson<double?>(
+        json['previousMeterValue'],
+      ),
     );
   }
   @override
@@ -867,6 +1064,8 @@ class GasReading extends DataClass implements Insertable<GasReading> {
       'householdId': serializer.toJson<int>(householdId),
       'timestamp': serializer.toJson<DateTime>(timestamp),
       'valueCubicMeters': serializer.toJson<double>(valueCubicMeters),
+      'isReset': serializer.toJson<bool>(isReset),
+      'previousMeterValue': serializer.toJson<double?>(previousMeterValue),
     };
   }
 
@@ -875,11 +1074,17 @@ class GasReading extends DataClass implements Insertable<GasReading> {
     int? householdId,
     DateTime? timestamp,
     double? valueCubicMeters,
+    bool? isReset,
+    Value<double?> previousMeterValue = const Value.absent(),
   }) => GasReading(
     id: id ?? this.id,
     householdId: householdId ?? this.householdId,
     timestamp: timestamp ?? this.timestamp,
     valueCubicMeters: valueCubicMeters ?? this.valueCubicMeters,
+    isReset: isReset ?? this.isReset,
+    previousMeterValue: previousMeterValue.present
+        ? previousMeterValue.value
+        : this.previousMeterValue,
   );
   GasReading copyWithCompanion(GasReadingsCompanion data) {
     return GasReading(
@@ -891,6 +1096,10 @@ class GasReading extends DataClass implements Insertable<GasReading> {
       valueCubicMeters: data.valueCubicMeters.present
           ? data.valueCubicMeters.value
           : this.valueCubicMeters,
+      isReset: data.isReset.present ? data.isReset.value : this.isReset,
+      previousMeterValue: data.previousMeterValue.present
+          ? data.previousMeterValue.value
+          : this.previousMeterValue,
     );
   }
 
@@ -900,13 +1109,22 @@ class GasReading extends DataClass implements Insertable<GasReading> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueCubicMeters: $valueCubicMeters')
+          ..write('valueCubicMeters: $valueCubicMeters, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, householdId, timestamp, valueCubicMeters);
+  int get hashCode => Object.hash(
+    id,
+    householdId,
+    timestamp,
+    valueCubicMeters,
+    isReset,
+    previousMeterValue,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -914,7 +1132,9 @@ class GasReading extends DataClass implements Insertable<GasReading> {
           other.id == this.id &&
           other.householdId == this.householdId &&
           other.timestamp == this.timestamp &&
-          other.valueCubicMeters == this.valueCubicMeters);
+          other.valueCubicMeters == this.valueCubicMeters &&
+          other.isReset == this.isReset &&
+          other.previousMeterValue == this.previousMeterValue);
 }
 
 class GasReadingsCompanion extends UpdateCompanion<GasReading> {
@@ -922,17 +1142,23 @@ class GasReadingsCompanion extends UpdateCompanion<GasReading> {
   final Value<int> householdId;
   final Value<DateTime> timestamp;
   final Value<double> valueCubicMeters;
+  final Value<bool> isReset;
+  final Value<double?> previousMeterValue;
   const GasReadingsCompanion({
     this.id = const Value.absent(),
     this.householdId = const Value.absent(),
     this.timestamp = const Value.absent(),
     this.valueCubicMeters = const Value.absent(),
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   });
   GasReadingsCompanion.insert({
     this.id = const Value.absent(),
     required int householdId,
     required DateTime timestamp,
     required double valueCubicMeters,
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   }) : householdId = Value(householdId),
        timestamp = Value(timestamp),
        valueCubicMeters = Value(valueCubicMeters);
@@ -941,12 +1167,17 @@ class GasReadingsCompanion extends UpdateCompanion<GasReading> {
     Expression<int>? householdId,
     Expression<DateTime>? timestamp,
     Expression<double>? valueCubicMeters,
+    Expression<bool>? isReset,
+    Expression<double>? previousMeterValue,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (householdId != null) 'household_id': householdId,
       if (timestamp != null) 'timestamp': timestamp,
       if (valueCubicMeters != null) 'value_cubic_meters': valueCubicMeters,
+      if (isReset != null) 'is_reset': isReset,
+      if (previousMeterValue != null)
+        'previous_meter_value': previousMeterValue,
     });
   }
 
@@ -955,12 +1186,16 @@ class GasReadingsCompanion extends UpdateCompanion<GasReading> {
     Value<int>? householdId,
     Value<DateTime>? timestamp,
     Value<double>? valueCubicMeters,
+    Value<bool>? isReset,
+    Value<double?>? previousMeterValue,
   }) {
     return GasReadingsCompanion(
       id: id ?? this.id,
       householdId: householdId ?? this.householdId,
       timestamp: timestamp ?? this.timestamp,
       valueCubicMeters: valueCubicMeters ?? this.valueCubicMeters,
+      isReset: isReset ?? this.isReset,
+      previousMeterValue: previousMeterValue ?? this.previousMeterValue,
     );
   }
 
@@ -979,6 +1214,12 @@ class GasReadingsCompanion extends UpdateCompanion<GasReading> {
     if (valueCubicMeters.present) {
       map['value_cubic_meters'] = Variable<double>(valueCubicMeters.value);
     }
+    if (isReset.present) {
+      map['is_reset'] = Variable<bool>(isReset.value);
+    }
+    if (previousMeterValue.present) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue.value);
+    }
     return map;
   }
 
@@ -988,7 +1229,9 @@ class GasReadingsCompanion extends UpdateCompanion<GasReading> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueCubicMeters: $valueCubicMeters')
+          ..write('valueCubicMeters: $valueCubicMeters, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
@@ -1362,12 +1605,40 @@ class $WaterReadingsTable extends WaterReadings
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isResetMeta = const VerificationMeta(
+    'isReset',
+  );
+  @override
+  late final GeneratedColumn<bool> isReset = GeneratedColumn<bool>(
+    'is_reset',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_reset" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _previousMeterValueMeta =
+      const VerificationMeta('previousMeterValue');
+  @override
+  late final GeneratedColumn<double> previousMeterValue =
+      GeneratedColumn<double>(
+        'previous_meter_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     waterMeterId,
     timestamp,
     valueCubicMeters,
+    isReset,
+    previousMeterValue,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1414,6 +1685,21 @@ class $WaterReadingsTable extends WaterReadings
     } else if (isInserting) {
       context.missing(_valueCubicMetersMeta);
     }
+    if (data.containsKey('is_reset')) {
+      context.handle(
+        _isResetMeta,
+        isReset.isAcceptableOrUnknown(data['is_reset']!, _isResetMeta),
+      );
+    }
+    if (data.containsKey('previous_meter_value')) {
+      context.handle(
+        _previousMeterValueMeta,
+        previousMeterValue.isAcceptableOrUnknown(
+          data['previous_meter_value']!,
+          _previousMeterValueMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1439,6 +1725,14 @@ class $WaterReadingsTable extends WaterReadings
         DriftSqlType.double,
         data['${effectivePrefix}value_cubic_meters'],
       )!,
+      isReset: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_reset'],
+      )!,
+      previousMeterValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}previous_meter_value'],
+      ),
     );
   }
 
@@ -1453,11 +1747,21 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
   final int waterMeterId;
   final DateTime timestamp;
   final double valueCubicMeters;
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  final bool isReset;
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  final double? previousMeterValue;
   const WaterReading({
     required this.id,
     required this.waterMeterId,
     required this.timestamp,
     required this.valueCubicMeters,
+    required this.isReset,
+    this.previousMeterValue,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1466,6 +1770,10 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
     map['water_meter_id'] = Variable<int>(waterMeterId);
     map['timestamp'] = Variable<DateTime>(timestamp);
     map['value_cubic_meters'] = Variable<double>(valueCubicMeters);
+    map['is_reset'] = Variable<bool>(isReset);
+    if (!nullToAbsent || previousMeterValue != null) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue);
+    }
     return map;
   }
 
@@ -1475,6 +1783,10 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
       waterMeterId: Value(waterMeterId),
       timestamp: Value(timestamp),
       valueCubicMeters: Value(valueCubicMeters),
+      isReset: Value(isReset),
+      previousMeterValue: previousMeterValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousMeterValue),
     );
   }
 
@@ -1488,6 +1800,10 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
       waterMeterId: serializer.fromJson<int>(json['waterMeterId']),
       timestamp: serializer.fromJson<DateTime>(json['timestamp']),
       valueCubicMeters: serializer.fromJson<double>(json['valueCubicMeters']),
+      isReset: serializer.fromJson<bool>(json['isReset']),
+      previousMeterValue: serializer.fromJson<double?>(
+        json['previousMeterValue'],
+      ),
     );
   }
   @override
@@ -1498,6 +1814,8 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
       'waterMeterId': serializer.toJson<int>(waterMeterId),
       'timestamp': serializer.toJson<DateTime>(timestamp),
       'valueCubicMeters': serializer.toJson<double>(valueCubicMeters),
+      'isReset': serializer.toJson<bool>(isReset),
+      'previousMeterValue': serializer.toJson<double?>(previousMeterValue),
     };
   }
 
@@ -1506,11 +1824,17 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
     int? waterMeterId,
     DateTime? timestamp,
     double? valueCubicMeters,
+    bool? isReset,
+    Value<double?> previousMeterValue = const Value.absent(),
   }) => WaterReading(
     id: id ?? this.id,
     waterMeterId: waterMeterId ?? this.waterMeterId,
     timestamp: timestamp ?? this.timestamp,
     valueCubicMeters: valueCubicMeters ?? this.valueCubicMeters,
+    isReset: isReset ?? this.isReset,
+    previousMeterValue: previousMeterValue.present
+        ? previousMeterValue.value
+        : this.previousMeterValue,
   );
   WaterReading copyWithCompanion(WaterReadingsCompanion data) {
     return WaterReading(
@@ -1522,6 +1846,10 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
       valueCubicMeters: data.valueCubicMeters.present
           ? data.valueCubicMeters.value
           : this.valueCubicMeters,
+      isReset: data.isReset.present ? data.isReset.value : this.isReset,
+      previousMeterValue: data.previousMeterValue.present
+          ? data.previousMeterValue.value
+          : this.previousMeterValue,
     );
   }
 
@@ -1531,14 +1859,22 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
           ..write('id: $id, ')
           ..write('waterMeterId: $waterMeterId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueCubicMeters: $valueCubicMeters')
+          ..write('valueCubicMeters: $valueCubicMeters, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, waterMeterId, timestamp, valueCubicMeters);
+  int get hashCode => Object.hash(
+    id,
+    waterMeterId,
+    timestamp,
+    valueCubicMeters,
+    isReset,
+    previousMeterValue,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1546,7 +1882,9 @@ class WaterReading extends DataClass implements Insertable<WaterReading> {
           other.id == this.id &&
           other.waterMeterId == this.waterMeterId &&
           other.timestamp == this.timestamp &&
-          other.valueCubicMeters == this.valueCubicMeters);
+          other.valueCubicMeters == this.valueCubicMeters &&
+          other.isReset == this.isReset &&
+          other.previousMeterValue == this.previousMeterValue);
 }
 
 class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
@@ -1554,17 +1892,23 @@ class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
   final Value<int> waterMeterId;
   final Value<DateTime> timestamp;
   final Value<double> valueCubicMeters;
+  final Value<bool> isReset;
+  final Value<double?> previousMeterValue;
   const WaterReadingsCompanion({
     this.id = const Value.absent(),
     this.waterMeterId = const Value.absent(),
     this.timestamp = const Value.absent(),
     this.valueCubicMeters = const Value.absent(),
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   });
   WaterReadingsCompanion.insert({
     this.id = const Value.absent(),
     required int waterMeterId,
     required DateTime timestamp,
     required double valueCubicMeters,
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   }) : waterMeterId = Value(waterMeterId),
        timestamp = Value(timestamp),
        valueCubicMeters = Value(valueCubicMeters);
@@ -1573,12 +1917,17 @@ class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
     Expression<int>? waterMeterId,
     Expression<DateTime>? timestamp,
     Expression<double>? valueCubicMeters,
+    Expression<bool>? isReset,
+    Expression<double>? previousMeterValue,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (waterMeterId != null) 'water_meter_id': waterMeterId,
       if (timestamp != null) 'timestamp': timestamp,
       if (valueCubicMeters != null) 'value_cubic_meters': valueCubicMeters,
+      if (isReset != null) 'is_reset': isReset,
+      if (previousMeterValue != null)
+        'previous_meter_value': previousMeterValue,
     });
   }
 
@@ -1587,12 +1936,16 @@ class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
     Value<int>? waterMeterId,
     Value<DateTime>? timestamp,
     Value<double>? valueCubicMeters,
+    Value<bool>? isReset,
+    Value<double?>? previousMeterValue,
   }) {
     return WaterReadingsCompanion(
       id: id ?? this.id,
       waterMeterId: waterMeterId ?? this.waterMeterId,
       timestamp: timestamp ?? this.timestamp,
       valueCubicMeters: valueCubicMeters ?? this.valueCubicMeters,
+      isReset: isReset ?? this.isReset,
+      previousMeterValue: previousMeterValue ?? this.previousMeterValue,
     );
   }
 
@@ -1611,6 +1964,12 @@ class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
     if (valueCubicMeters.present) {
       map['value_cubic_meters'] = Variable<double>(valueCubicMeters.value);
     }
+    if (isReset.present) {
+      map['is_reset'] = Variable<bool>(isReset.value);
+    }
+    if (previousMeterValue.present) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue.value);
+    }
     return map;
   }
 
@@ -1620,7 +1979,9 @@ class WaterReadingsCompanion extends UpdateCompanion<WaterReading> {
           ..write('id: $id, ')
           ..write('waterMeterId: $waterMeterId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('valueCubicMeters: $valueCubicMeters')
+          ..write('valueCubicMeters: $valueCubicMeters, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
@@ -2194,8 +2555,41 @@ class $HeatingReadingsTable extends HeatingReadings
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isResetMeta = const VerificationMeta(
+    'isReset',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, heatingMeterId, timestamp, value];
+  late final GeneratedColumn<bool> isReset = GeneratedColumn<bool>(
+    'is_reset',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_reset" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _previousMeterValueMeta =
+      const VerificationMeta('previousMeterValue');
+  @override
+  late final GeneratedColumn<double> previousMeterValue =
+      GeneratedColumn<double>(
+        'previous_meter_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    heatingMeterId,
+    timestamp,
+    value,
+    isReset,
+    previousMeterValue,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2238,6 +2632,21 @@ class $HeatingReadingsTable extends HeatingReadings
     } else if (isInserting) {
       context.missing(_valueMeta);
     }
+    if (data.containsKey('is_reset')) {
+      context.handle(
+        _isResetMeta,
+        isReset.isAcceptableOrUnknown(data['is_reset']!, _isResetMeta),
+      );
+    }
+    if (data.containsKey('previous_meter_value')) {
+      context.handle(
+        _previousMeterValueMeta,
+        previousMeterValue.isAcceptableOrUnknown(
+          data['previous_meter_value']!,
+          _previousMeterValueMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2263,6 +2672,14 @@ class $HeatingReadingsTable extends HeatingReadings
         DriftSqlType.double,
         data['${effectivePrefix}value'],
       )!,
+      isReset: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_reset'],
+      )!,
+      previousMeterValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}previous_meter_value'],
+      ),
     );
   }
 
@@ -2277,11 +2694,21 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
   final int heatingMeterId;
   final DateTime timestamp;
   final double value;
+
+  /// Marks this reading as the first of a new counter segment (meter reset/change).
+  final bool isReset;
+
+  /// Final value of the OLD meter before removal. Non-null bridges consumption
+  /// across the reset (gapless); null leaves the crossing period as a gap.
+  /// Only meaningful when [isReset] is true.
+  final double? previousMeterValue;
   const HeatingReading({
     required this.id,
     required this.heatingMeterId,
     required this.timestamp,
     required this.value,
+    required this.isReset,
+    this.previousMeterValue,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2290,6 +2717,10 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
     map['heating_meter_id'] = Variable<int>(heatingMeterId);
     map['timestamp'] = Variable<DateTime>(timestamp);
     map['value'] = Variable<double>(value);
+    map['is_reset'] = Variable<bool>(isReset);
+    if (!nullToAbsent || previousMeterValue != null) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue);
+    }
     return map;
   }
 
@@ -2299,6 +2730,10 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
       heatingMeterId: Value(heatingMeterId),
       timestamp: Value(timestamp),
       value: Value(value),
+      isReset: Value(isReset),
+      previousMeterValue: previousMeterValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousMeterValue),
     );
   }
 
@@ -2312,6 +2747,10 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
       heatingMeterId: serializer.fromJson<int>(json['heatingMeterId']),
       timestamp: serializer.fromJson<DateTime>(json['timestamp']),
       value: serializer.fromJson<double>(json['value']),
+      isReset: serializer.fromJson<bool>(json['isReset']),
+      previousMeterValue: serializer.fromJson<double?>(
+        json['previousMeterValue'],
+      ),
     );
   }
   @override
@@ -2322,6 +2761,8 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
       'heatingMeterId': serializer.toJson<int>(heatingMeterId),
       'timestamp': serializer.toJson<DateTime>(timestamp),
       'value': serializer.toJson<double>(value),
+      'isReset': serializer.toJson<bool>(isReset),
+      'previousMeterValue': serializer.toJson<double?>(previousMeterValue),
     };
   }
 
@@ -2330,11 +2771,17 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
     int? heatingMeterId,
     DateTime? timestamp,
     double? value,
+    bool? isReset,
+    Value<double?> previousMeterValue = const Value.absent(),
   }) => HeatingReading(
     id: id ?? this.id,
     heatingMeterId: heatingMeterId ?? this.heatingMeterId,
     timestamp: timestamp ?? this.timestamp,
     value: value ?? this.value,
+    isReset: isReset ?? this.isReset,
+    previousMeterValue: previousMeterValue.present
+        ? previousMeterValue.value
+        : this.previousMeterValue,
   );
   HeatingReading copyWithCompanion(HeatingReadingsCompanion data) {
     return HeatingReading(
@@ -2344,6 +2791,10 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
           : this.heatingMeterId,
       timestamp: data.timestamp.present ? data.timestamp.value : this.timestamp,
       value: data.value.present ? data.value.value : this.value,
+      isReset: data.isReset.present ? data.isReset.value : this.isReset,
+      previousMeterValue: data.previousMeterValue.present
+          ? data.previousMeterValue.value
+          : this.previousMeterValue,
     );
   }
 
@@ -2353,13 +2804,22 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
           ..write('id: $id, ')
           ..write('heatingMeterId: $heatingMeterId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('value: $value')
+          ..write('value: $value, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, heatingMeterId, timestamp, value);
+  int get hashCode => Object.hash(
+    id,
+    heatingMeterId,
+    timestamp,
+    value,
+    isReset,
+    previousMeterValue,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2367,7 +2827,9 @@ class HeatingReading extends DataClass implements Insertable<HeatingReading> {
           other.id == this.id &&
           other.heatingMeterId == this.heatingMeterId &&
           other.timestamp == this.timestamp &&
-          other.value == this.value);
+          other.value == this.value &&
+          other.isReset == this.isReset &&
+          other.previousMeterValue == this.previousMeterValue);
 }
 
 class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
@@ -2375,17 +2837,23 @@ class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
   final Value<int> heatingMeterId;
   final Value<DateTime> timestamp;
   final Value<double> value;
+  final Value<bool> isReset;
+  final Value<double?> previousMeterValue;
   const HeatingReadingsCompanion({
     this.id = const Value.absent(),
     this.heatingMeterId = const Value.absent(),
     this.timestamp = const Value.absent(),
     this.value = const Value.absent(),
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   });
   HeatingReadingsCompanion.insert({
     this.id = const Value.absent(),
     required int heatingMeterId,
     required DateTime timestamp,
     required double value,
+    this.isReset = const Value.absent(),
+    this.previousMeterValue = const Value.absent(),
   }) : heatingMeterId = Value(heatingMeterId),
        timestamp = Value(timestamp),
        value = Value(value);
@@ -2394,12 +2862,17 @@ class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
     Expression<int>? heatingMeterId,
     Expression<DateTime>? timestamp,
     Expression<double>? value,
+    Expression<bool>? isReset,
+    Expression<double>? previousMeterValue,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (heatingMeterId != null) 'heating_meter_id': heatingMeterId,
       if (timestamp != null) 'timestamp': timestamp,
       if (value != null) 'value': value,
+      if (isReset != null) 'is_reset': isReset,
+      if (previousMeterValue != null)
+        'previous_meter_value': previousMeterValue,
     });
   }
 
@@ -2408,12 +2881,16 @@ class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
     Value<int>? heatingMeterId,
     Value<DateTime>? timestamp,
     Value<double>? value,
+    Value<bool>? isReset,
+    Value<double?>? previousMeterValue,
   }) {
     return HeatingReadingsCompanion(
       id: id ?? this.id,
       heatingMeterId: heatingMeterId ?? this.heatingMeterId,
       timestamp: timestamp ?? this.timestamp,
       value: value ?? this.value,
+      isReset: isReset ?? this.isReset,
+      previousMeterValue: previousMeterValue ?? this.previousMeterValue,
     );
   }
 
@@ -2432,6 +2909,12 @@ class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
     if (value.present) {
       map['value'] = Variable<double>(value.value);
     }
+    if (isReset.present) {
+      map['is_reset'] = Variable<bool>(isReset.value);
+    }
+    if (previousMeterValue.present) {
+      map['previous_meter_value'] = Variable<double>(previousMeterValue.value);
+    }
     return map;
   }
 
@@ -2441,7 +2924,9 @@ class HeatingReadingsCompanion extends UpdateCompanion<HeatingReading> {
           ..write('id: $id, ')
           ..write('heatingMeterId: $heatingMeterId, ')
           ..write('timestamp: $timestamp, ')
-          ..write('value: $value')
+          ..write('value: $value, ')
+          ..write('isReset: $isReset, ')
+          ..write('previousMeterValue: $previousMeterValue')
           ..write(')'))
         .toString();
   }
@@ -4425,6 +4910,8 @@ typedef $$ElectricityReadingsTableCreateCompanionBuilder =
       required int householdId,
       required DateTime timestamp,
       required double valueKwh,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 typedef $$ElectricityReadingsTableUpdateCompanionBuilder =
     ElectricityReadingsCompanion Function({
@@ -4432,6 +4919,8 @@ typedef $$ElectricityReadingsTableUpdateCompanionBuilder =
       Value<int> householdId,
       Value<DateTime> timestamp,
       Value<double> valueKwh,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 
 final class $$ElectricityReadingsTableReferences
@@ -4494,6 +4983,16 @@ class $$ElectricityReadingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$HouseholdsTableFilterComposer get householdId {
     final $$HouseholdsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -4542,6 +5041,16 @@ class $$ElectricityReadingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$HouseholdsTableOrderingComposer get householdId {
     final $$HouseholdsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4583,6 +5092,14 @@ class $$ElectricityReadingsTableAnnotationComposer
 
   GeneratedColumn<double> get valueKwh =>
       $composableBuilder(column: $table.valueKwh, builder: (column) => column);
+
+  GeneratedColumn<bool> get isReset =>
+      $composableBuilder(column: $table.isReset, builder: (column) => column);
+
+  GeneratedColumn<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => column,
+  );
 
   $$HouseholdsTableAnnotationComposer get householdId {
     final $$HouseholdsTableAnnotationComposer composer = $composerBuilder(
@@ -4648,11 +5165,15 @@ class $$ElectricityReadingsTableTableManager
                 Value<int> householdId = const Value.absent(),
                 Value<DateTime> timestamp = const Value.absent(),
                 Value<double> valueKwh = const Value.absent(),
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => ElectricityReadingsCompanion(
                 id: id,
                 householdId: householdId,
                 timestamp: timestamp,
                 valueKwh: valueKwh,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           createCompanionCallback:
               ({
@@ -4660,11 +5181,15 @@ class $$ElectricityReadingsTableTableManager
                 required int householdId,
                 required DateTime timestamp,
                 required double valueKwh,
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => ElectricityReadingsCompanion.insert(
                 id: id,
                 householdId: householdId,
                 timestamp: timestamp,
                 valueKwh: valueKwh,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -4741,6 +5266,8 @@ typedef $$GasReadingsTableCreateCompanionBuilder =
       required int householdId,
       required DateTime timestamp,
       required double valueCubicMeters,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 typedef $$GasReadingsTableUpdateCompanionBuilder =
     GasReadingsCompanion Function({
@@ -4748,6 +5275,8 @@ typedef $$GasReadingsTableUpdateCompanionBuilder =
       Value<int> householdId,
       Value<DateTime> timestamp,
       Value<double> valueCubicMeters,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 
 final class $$GasReadingsTableReferences
@@ -4795,6 +5324,16 @@ class $$GasReadingsTableFilterComposer
 
   ColumnFilters<double> get valueCubicMeters => $composableBuilder(
     column: $table.valueCubicMeters,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4846,6 +5385,16 @@ class $$GasReadingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$HouseholdsTableOrderingComposer get householdId {
     final $$HouseholdsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4887,6 +5436,14 @@ class $$GasReadingsTableAnnotationComposer
 
   GeneratedColumn<double> get valueCubicMeters => $composableBuilder(
     column: $table.valueCubicMeters,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isReset =>
+      $composableBuilder(column: $table.isReset, builder: (column) => column);
+
+  GeneratedColumn<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
     builder: (column) => column,
   );
 
@@ -4946,11 +5503,15 @@ class $$GasReadingsTableTableManager
                 Value<int> householdId = const Value.absent(),
                 Value<DateTime> timestamp = const Value.absent(),
                 Value<double> valueCubicMeters = const Value.absent(),
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => GasReadingsCompanion(
                 id: id,
                 householdId: householdId,
                 timestamp: timestamp,
                 valueCubicMeters: valueCubicMeters,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           createCompanionCallback:
               ({
@@ -4958,11 +5519,15 @@ class $$GasReadingsTableTableManager
                 required int householdId,
                 required DateTime timestamp,
                 required double valueCubicMeters,
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => GasReadingsCompanion.insert(
                 id: id,
                 householdId: householdId,
                 timestamp: timestamp,
                 valueCubicMeters: valueCubicMeters,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -5430,6 +5995,8 @@ typedef $$WaterReadingsTableCreateCompanionBuilder =
       required int waterMeterId,
       required DateTime timestamp,
       required double valueCubicMeters,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 typedef $$WaterReadingsTableUpdateCompanionBuilder =
     WaterReadingsCompanion Function({
@@ -5437,6 +6004,8 @@ typedef $$WaterReadingsTableUpdateCompanionBuilder =
       Value<int> waterMeterId,
       Value<DateTime> timestamp,
       Value<double> valueCubicMeters,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 
 final class $$WaterReadingsTableReferences
@@ -5491,6 +6060,16 @@ class $$WaterReadingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WaterMetersTableFilterComposer get waterMeterId {
     final $$WaterMetersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5539,6 +6118,16 @@ class $$WaterReadingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WaterMetersTableOrderingComposer get waterMeterId {
     final $$WaterMetersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5580,6 +6169,14 @@ class $$WaterReadingsTableAnnotationComposer
 
   GeneratedColumn<double> get valueCubicMeters => $composableBuilder(
     column: $table.valueCubicMeters,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isReset =>
+      $composableBuilder(column: $table.isReset, builder: (column) => column);
+
+  GeneratedColumn<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
     builder: (column) => column,
   );
 
@@ -5639,11 +6236,15 @@ class $$WaterReadingsTableTableManager
                 Value<int> waterMeterId = const Value.absent(),
                 Value<DateTime> timestamp = const Value.absent(),
                 Value<double> valueCubicMeters = const Value.absent(),
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => WaterReadingsCompanion(
                 id: id,
                 waterMeterId: waterMeterId,
                 timestamp: timestamp,
                 valueCubicMeters: valueCubicMeters,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           createCompanionCallback:
               ({
@@ -5651,11 +6252,15 @@ class $$WaterReadingsTableTableManager
                 required int waterMeterId,
                 required DateTime timestamp,
                 required double valueCubicMeters,
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => WaterReadingsCompanion.insert(
                 id: id,
                 waterMeterId: waterMeterId,
                 timestamp: timestamp,
                 valueCubicMeters: valueCubicMeters,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -6670,6 +7275,8 @@ typedef $$HeatingReadingsTableCreateCompanionBuilder =
       required int heatingMeterId,
       required DateTime timestamp,
       required double value,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 typedef $$HeatingReadingsTableUpdateCompanionBuilder =
     HeatingReadingsCompanion Function({
@@ -6677,6 +7284,8 @@ typedef $$HeatingReadingsTableUpdateCompanionBuilder =
       Value<int> heatingMeterId,
       Value<DateTime> timestamp,
       Value<double> value,
+      Value<bool> isReset,
+      Value<double?> previousMeterValue,
     });
 
 final class $$HeatingReadingsTableReferences
@@ -6735,6 +7344,16 @@ class $$HeatingReadingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$HeatingMetersTableFilterComposer get heatingMeterId {
     final $$HeatingMetersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -6783,6 +7402,16 @@ class $$HeatingReadingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isReset => $composableBuilder(
+    column: $table.isReset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$HeatingMetersTableOrderingComposer get heatingMeterId {
     final $$HeatingMetersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6824,6 +7453,14 @@ class $$HeatingReadingsTableAnnotationComposer
 
   GeneratedColumn<double> get value =>
       $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<bool> get isReset =>
+      $composableBuilder(column: $table.isReset, builder: (column) => column);
+
+  GeneratedColumn<double> get previousMeterValue => $composableBuilder(
+    column: $table.previousMeterValue,
+    builder: (column) => column,
+  );
 
   $$HeatingMetersTableAnnotationComposer get heatingMeterId {
     final $$HeatingMetersTableAnnotationComposer composer = $composerBuilder(
@@ -6883,11 +7520,15 @@ class $$HeatingReadingsTableTableManager
                 Value<int> heatingMeterId = const Value.absent(),
                 Value<DateTime> timestamp = const Value.absent(),
                 Value<double> value = const Value.absent(),
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => HeatingReadingsCompanion(
                 id: id,
                 heatingMeterId: heatingMeterId,
                 timestamp: timestamp,
                 value: value,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           createCompanionCallback:
               ({
@@ -6895,11 +7536,15 @@ class $$HeatingReadingsTableTableManager
                 required int heatingMeterId,
                 required DateTime timestamp,
                 required double value,
+                Value<bool> isReset = const Value.absent(),
+                Value<double?> previousMeterValue = const Value.absent(),
               }) => HeatingReadingsCompanion.insert(
                 id: id,
                 heatingMeterId: heatingMeterId,
                 timestamp: timestamp,
                 value: value,
+                isReset: isReset,
+                previousMeterValue: previousMeterValue,
               ),
           withReferenceMapper: (p0) => p0
               .map(
