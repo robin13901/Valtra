@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../database/daos/electricity_dao.dart';
@@ -32,6 +34,7 @@ class AnalyticsProvider extends ChangeNotifier {
 
   int? _householdId;
   bool _disposed = false;
+  Timer? _reloadDebounce;
   DateTime _selectedMonth =
       DateTime(DateTime.now().year, DateTime.now().month, 1);
   MeterType _selectedMeterType = MeterType.electricity;
@@ -68,12 +71,31 @@ class AnalyticsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _reloadDebounce?.cancel();
     super.dispose();
   }
 
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
+  }
+
+  /// Reloads the currently displayed analytics (overview + monthly + yearly)
+  /// for the active household/meter type/month/year.
+  ///
+  /// Debounced so that a single underlying data change (which may notify
+  /// several reading providers within one frame) triggers at most one reload
+  /// cycle. Call this whenever readings change so the Analyse tab reflects
+  /// list-tab edits immediately without re-entering the screen.
+  void reloadCurrent() {
+    if (_disposed || _householdId == null) return;
+    _reloadDebounce?.cancel();
+    _reloadDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (_disposed || _householdId == null) return;
+      _loadOverview();
+      _loadMonthlyData();
+      _loadYearlyData();
+    });
   }
 
   // Getters

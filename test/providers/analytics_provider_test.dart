@@ -1100,6 +1100,87 @@ void main() {
       expect(provider.householdComparisonData[1].name, 'Home B');
     });
   });
+
+  group('reloadCurrent', () {
+    test('does nothing when householdId is null', () async {
+      // No household set yet
+      provider.reloadCurrent();
+      await Future.delayed(const Duration(milliseconds: 250));
+
+      // No DAO reads should have happened
+      verifyNever(
+          () => mockElectricityDao.getReadingsForRange(any(), any(), any()));
+    });
+
+    test('re-fetches active view after a reading change (debounced)',
+        () async {
+      _stubEmptyDaos(
+        mockElectricityDao,
+        mockGasDao,
+        mockWaterDao,
+        mockHeatingDao,
+      );
+
+      provider.setHouseholdId(1);
+      await Future.delayed(const Duration(milliseconds: 50));
+      clearInteractions(mockElectricityDao);
+
+      // Simulate a reading change triggering a reload.
+      provider.reloadCurrent();
+      await Future.delayed(const Duration(milliseconds: 250));
+
+      // Overview + monthly + yearly each read electricity for household 1.
+      verify(() => mockElectricityDao.getReadingsForRange(1, any(), any()))
+          .called(greaterThanOrEqualTo(1));
+    });
+
+    test('collapses rapid successive calls into a single reload cycle',
+        () async {
+      _stubEmptyDaos(
+        mockElectricityDao,
+        mockGasDao,
+        mockWaterDao,
+        mockHeatingDao,
+      );
+
+      provider.setHouseholdId(1);
+      await Future.delayed(const Duration(milliseconds: 50));
+      clearInteractions(mockElectricityDao);
+
+      // Fire several times within the debounce window.
+      provider.reloadCurrent();
+      provider.reloadCurrent();
+      provider.reloadCurrent();
+      await Future.delayed(const Duration(milliseconds: 250));
+
+      // Only one reload cycle runs: overview + monthly + yearly = 3 electricity
+      // fetches for the current-year path (yearly also fetches prev year only
+      // when data exists; with empty DAOs it does not). Assert it did not
+      // multiply by the three calls (would be 9+).
+      verify(() => mockElectricityDao.getReadingsForRange(1, any(), any()))
+          .called(lessThanOrEqualTo(4));
+    });
+
+    test('does nothing after dispose', () async {
+      _stubEmptyDaos(
+        mockElectricityDao,
+        mockGasDao,
+        mockWaterDao,
+        mockHeatingDao,
+      );
+
+      provider.setHouseholdId(1);
+      await Future.delayed(const Duration(milliseconds: 50));
+      clearInteractions(mockElectricityDao);
+
+      provider.dispose();
+      provider.reloadCurrent();
+      await Future.delayed(const Duration(milliseconds: 250));
+
+      verifyNever(
+          () => mockElectricityDao.getReadingsForRange(any(), any(), any()));
+    });
+  });
 }
 
 // -- Test helpers --

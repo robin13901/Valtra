@@ -237,12 +237,32 @@ class _ValtraAppState extends State<ValtraApp> {
     super.initState();
     // Listen to household changes to update providers
     widget.householdProvider.addListener(_onHouseholdChanged);
+
+    // Keep the analytics providers in sync with reading changes. The four
+    // reading providers each notify on every Drift stream event (insert/
+    // update/delete), so a list-tab edit refreshes the Analyse tab charts
+    // immediately instead of only after re-entering the screen. reloadCurrent()
+    // is internally debounced, so multiple notifications within one frame
+    // collapse into a single reload cycle.
+    widget.electricityProvider.addListener(_onReadingsChanged);
+    widget.gasProvider.addListener(_onReadingsChanged);
+    widget.waterProvider.addListener(_onReadingsChanged);
+    widget.heatingProvider.addListener(_onReadingsChanged);
   }
 
   @override
   void dispose() {
     widget.householdProvider.removeListener(_onHouseholdChanged);
+    widget.electricityProvider.removeListener(_onReadingsChanged);
+    widget.gasProvider.removeListener(_onReadingsChanged);
+    widget.waterProvider.removeListener(_onReadingsChanged);
+    widget.heatingProvider.removeListener(_onReadingsChanged);
     super.dispose();
+  }
+
+  void _onReadingsChanged() {
+    widget.analyticsProvider.reloadCurrent();
+    widget.smartPlugAnalyticsProvider.loadData();
   }
 
   void _onHouseholdChanged() {
