@@ -1243,6 +1243,8 @@ GasReading _createGasReading({
   when(() => mock.householdId).thenReturn(householdId);
   when(() => mock.timestamp).thenReturn(timestamp);
   when(() => mock.valueCubicMeters).thenReturn(valueCubicMeters);
+  when(() => mock.isReset).thenReturn(false);
+  when(() => mock.previousMeterValue).thenReturn(null);
   return mock;
 }
 
@@ -1258,6 +1260,8 @@ ElectricityReading _createElectricityReading({
   when(() => mock.householdId).thenReturn(householdId);
   when(() => mock.timestamp).thenReturn(timestamp);
   when(() => mock.valueKwh).thenReturn(valueKwh);
+  when(() => mock.isReset).thenReturn(false);
+  when(() => mock.previousMeterValue).thenReturn(null);
   return mock;
 }
 

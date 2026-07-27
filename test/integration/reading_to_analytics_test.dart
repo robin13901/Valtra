@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/database/daos/cost_config_dao.dart';
@@ -6,9 +7,11 @@ import 'package:valtra/database/daos/gas_dao.dart';
 import 'package:valtra/database/daos/heating_dao.dart';
 import 'package:valtra/database/daos/household_dao.dart';
 import 'package:valtra/database/daos/water_dao.dart';
+import 'package:valtra/database/tables.dart' show WaterMeterType;
 import 'package:valtra/providers/analytics_provider.dart';
 import 'package:valtra/providers/cost_config_provider.dart';
 import 'package:valtra/providers/interpolation_settings_provider.dart';
+import 'package:valtra/services/analytics/analytics_models.dart';
 import 'package:valtra/services/cost_calculation_service.dart';
 import 'package:valtra/services/gas_conversion_service.dart';
 import 'package:valtra/services/interpolation/interpolation_service.dart';
@@ -260,6 +263,158 @@ void main() {
       expect(feb.isInterpolated, isTrue);
       expect(feb.value, greaterThan(100.0));
       expect(feb.value, lessThan(200.0));
+    });
+
+    group('meter reset', () {
+      test('bridged reset produces continuous positive monthly consumption',
+          () async {
+        final householdId = await householdDao.insert(
+          HouseholdsCompanion.insert(name: 'Reset House', personCount: 1),
+        );
+
+        // Old meter counts up, then is swapped. Old final value 4500 known.
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 5, 1),
+          valueKwh: 4400.0,
+        ));
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 6, 1),
+          valueKwh: 4419.0,
+        ));
+        // New meter after reset, bridged with old final value 4500.
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 7, 1),
+          valueKwh: 51.0,
+          isReset: const Value(true),
+          previousMeterValue: const Value(4500.0),
+        ));
+
+        analyticsProvider.setHouseholdId(householdId);
+        await Future.delayed(const Duration(milliseconds: 50));
+
+        // May period (May1->Jun1): 4419 - 4400 = 19.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 5, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption,
+            closeTo(19.0, 0.01));
+
+        // June period (Jun1->Jul1) crosses the reset: (4500-4419) + 51 = 132.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 6, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption,
+            closeTo(132.0, 0.01));
+      });
+
+      test('gap reset leaves the crossing month without consumption', () async {
+        final householdId = await householdDao.insert(
+          HouseholdsCompanion.insert(name: 'Gap House', personCount: 1),
+        );
+
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 5, 1),
+          valueKwh: 4400.0,
+        ));
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 6, 1),
+          valueKwh: 4419.0,
+        ));
+        // Reset with unknown old final value -> gap.
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 7, 1),
+          valueKwh: 51.0,
+          isReset: const Value(true),
+        ));
+        await electricityDao.insertReading(ElectricityReadingsCompanion.insert(
+          householdId: householdId,
+          timestamp: DateTime(2026, 8, 1),
+          valueKwh: 90.0,
+        ));
+
+        analyticsProvider.setHouseholdId(householdId);
+        await Future.delayed(const Duration(milliseconds: 50));
+
+        // The crossing period (Jun1->Jul1) spans the gap → no consumption.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 6, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption, isNull);
+
+        // The new segment still yields July consumption (Jul1->Aug1): 90-51=39.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 7, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption,
+            closeTo(39.0, 0.01));
+      });
+
+      test(
+          'multi-water-meter with a reset on one meter aggregates correctly',
+          () async {
+        final householdId = await householdDao.insert(
+          HouseholdsCompanion.insert(name: 'Water House', personCount: 1),
+        );
+        final coldId = await waterDao.insertMeter(WaterMetersCompanion.insert(
+          householdId: householdId,
+          name: 'Cold',
+          type: WaterMeterType.cold,
+        ));
+        final hotId = await waterDao.insertMeter(WaterMetersCompanion.insert(
+          householdId: householdId,
+          name: 'Hot',
+          type: WaterMeterType.hot,
+        ));
+
+        // Cold meter: normal monotonic counter.
+        for (final entry in [
+          (DateTime(2026, 5, 1), 100.0),
+          (DateTime(2026, 6, 1), 110.0),
+          (DateTime(2026, 7, 1), 125.0),
+        ]) {
+          await waterDao.insertReading(WaterReadingsCompanion.insert(
+            waterMeterId: coldId,
+            timestamp: entry.$1,
+            valueCubicMeters: entry.$2,
+          ));
+        }
+        // Hot meter: reset (gap) in July.
+        await waterDao.insertReading(WaterReadingsCompanion.insert(
+          waterMeterId: hotId,
+          timestamp: DateTime(2026, 5, 1),
+          valueCubicMeters: 50.0,
+        ));
+        await waterDao.insertReading(WaterReadingsCompanion.insert(
+          waterMeterId: hotId,
+          timestamp: DateTime(2026, 6, 1),
+          valueCubicMeters: 58.0,
+        ));
+        await waterDao.insertReading(WaterReadingsCompanion.insert(
+          waterMeterId: hotId,
+          timestamp: DateTime(2026, 7, 1),
+          valueCubicMeters: 3.0,
+          isReset: const Value(true),
+        ));
+
+        analyticsProvider.setHouseholdId(householdId);
+        await Future.delayed(const Duration(milliseconds: 50));
+        analyticsProvider.setSelectedMeterType(MeterType.water);
+        await Future.delayed(const Duration(milliseconds: 100));
+
+        // May period (May1->Jun1): cold 10 + hot 8 = 18.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 5, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption,
+            closeTo(18.0, 0.01));
+
+        // June period (Jun1->Jul1): cold 15; hot's gap contributes nothing → 15.
+        analyticsProvider.setSelectedMonth(DateTime(2026, 6, 1));
+        await Future.delayed(const Duration(milliseconds: 100));
+        expect(analyticsProvider.monthlyData!.totalConsumption,
+            closeTo(15.0, 0.01));
+      });
     });
   });
 }

@@ -15,6 +15,7 @@ import '../services/gas_conversion_service.dart';
 import '../services/interpolation/interpolation_service.dart';
 import '../services/interpolation/models.dart';
 import '../services/interpolation/reading_converters.dart';
+import '../services/interpolation/reset_segments.dart';
 import '../widgets/charts/household_comparison_chart.dart';
 
 /// Orchestrates analytics data across all meter types.
@@ -605,7 +606,10 @@ class AnalyticsProvider extends ChangeNotifier {
   }
 
   /// Get readings for a meter type for the currently selected household.
-  Future<List<List<ReadingPoint>>> _getReadingsPerMeter(
+  ///
+  /// Returns per meter a list of continuous "runs" (segments split by meter
+  /// resets). Shape: meters → runs → points.
+  Future<List<List<List<ReadingPoint>>>> _getReadingsPerMeter(
     MeterType type,
     DateTime rangeStart,
     DateTime rangeEnd,
@@ -616,49 +620,54 @@ class AnalyticsProvider extends ChangeNotifier {
 
   /// Get readings for a meter type for a specific household.
   /// Extracted so that _loadHouseholdComparison can load data for any household.
-  Future<List<List<ReadingPoint>>> _getReadingsPerMeterForHousehold(
+  ///
+  /// Each meter's raw readings are converted to reset-aware [ResetPoint]s and
+  /// split into continuous runs via [toContinuousRuns], so meter resets never
+  /// produce negative consumption and gap resets leave a gap.
+  Future<List<List<List<ReadingPoint>>>> _getReadingsPerMeterForHousehold(
     int householdId,
     MeterType type,
     DateTime rangeStart,
     DateTime rangeEnd,
   ) async {
-    final List<List<ReadingPoint>> raw;
+    final List<List<List<ReadingPoint>>> perMeter;
     switch (type) {
       case MeterType.electricity:
         final readings = await _electricityDao.getReadingsForRange(
             householdId, rangeStart, rangeEnd);
-        raw = [fromElectricityReadings(readings)];
+        perMeter = [toContinuousRuns(resetPointsFromElectricity(readings))];
       case MeterType.gas:
         final readings = await _gasDao.getReadingsForRange(
             householdId, rangeStart, rangeEnd);
-        raw = [fromGasReadings(readings)];
+        perMeter = [toContinuousRuns(resetPointsFromGas(readings))];
       case MeterType.water:
         final meters =
             await _waterDao.getMetersForHousehold(householdId);
         if (meters.isEmpty) return [];
-        final result = <List<ReadingPoint>>[];
+        final result = <List<List<ReadingPoint>>>[];
         for (final meter in meters) {
           final readings = await _waterDao.getReadingsForRange(
               meter.id, rangeStart, rangeEnd);
-          result.add(fromWaterReadings(readings));
+          result.add(toContinuousRuns(resetPointsFromWater(readings)));
         }
-        raw = result;
+        perMeter = result;
       case MeterType.heating:
         final meters =
             await _heatingDao.getMetersForHousehold(householdId);
         if (meters.isEmpty) return [];
-        final result = <List<ReadingPoint>>[];
+        final result = <List<List<ReadingPoint>>>[];
         for (final meter in meters) {
           final readings = await _heatingDao.getReadingsForRange(
               meter.id, rangeStart, rangeEnd);
-          final points = fromHeatingReadings(readings);
-          if (points.isNotEmpty) {
-            result.add(points);
-          }
+          result.add(toContinuousRuns(resetPointsFromHeating(readings)));
         }
-        raw = result;
+        perMeter = result;
     }
-    return raw.where((readings) => readings.isNotEmpty).toList();
+    // Keep only meters that produced at least one non-empty run.
+    return perMeter
+        .map((runs) => runs.where((run) => run.isNotEmpty).toList())
+        .where((runs) => runs.isNotEmpty)
+        .toList();
   }
 
   /// Load household comparison data for [type] across all households.
@@ -728,88 +737,106 @@ class AnalyticsProvider extends ChangeNotifier {
     _allTimeHouseholdData = result;
   }
 
-  /// Aggregate monthly consumption across multiple meters.
+  /// Aggregate monthly consumption across multiple meters (each split into
+  /// reset-runs). Summation is keyed by period start (not list index), so
+  /// meters with different month coverage — e.g. one meter with a gap reset —
+  /// combine correctly and gap months simply carry no consumption.
   List<PeriodConsumption> _aggregateMonthlyConsumption(
-    List<List<ReadingPoint>> readingsPerMeter,
+    List<List<List<ReadingPoint>>> readingsPerMeter,
     DateTime rangeStart,
     DateTime rangeEnd,
   ) {
     if (readingsPerMeter.isEmpty) return [];
 
-    final perMeterConsumptions = readingsPerMeter
-        .map((readings) => _interpolationService.getMonthlyConsumption(
-              readings: readings,
-              rangeStart: rangeStart,
-              rangeEnd: rangeEnd,
-            ))
-        .toList();
+    // Accumulate consumption and interpolation flag per period start.
+    final consumptionByMonth = <DateTime, double>{};
+    final interpolatedByMonth = <DateTime, bool>{};
+    final periodEndByMonth = <DateTime, DateTime>{};
 
-    if (perMeterConsumptions.length == 1) return perMeterConsumptions.first;
-
-    // Sum consumption across meters for each period
-    final base = perMeterConsumptions.first;
-    return base.asMap().entries.map((entry) {
-      final i = entry.key;
-      final basePeriod = entry.value;
-      var totalConsumption = basePeriod.consumption;
-      var anyInterpolated =
-          basePeriod.startInterpolated || basePeriod.endInterpolated;
-      for (int m = 1; m < perMeterConsumptions.length; m++) {
-        if (i < perMeterConsumptions[m].length) {
-          totalConsumption += perMeterConsumptions[m][i].consumption;
-          anyInterpolated = anyInterpolated ||
-              perMeterConsumptions[m][i].startInterpolated ||
-              perMeterConsumptions[m][i].endInterpolated;
+    for (final meterRuns in readingsPerMeter) {
+      for (final run in meterRuns) {
+        final periods = _interpolationService.getMonthlyConsumption(
+          readings: run,
+          rangeStart: rangeStart,
+          rangeEnd: rangeEnd,
+        );
+        for (final p in periods) {
+          consumptionByMonth.update(
+            p.periodStart,
+            (v) => v + p.consumption,
+            ifAbsent: () => p.consumption,
+          );
+          final interp = p.startInterpolated || p.endInterpolated;
+          interpolatedByMonth.update(
+            p.periodStart,
+            (v) => v || interp,
+            ifAbsent: () => interp,
+          );
+          periodEndByMonth[p.periodStart] = p.periodEnd;
         }
       }
-      return PeriodConsumption(
-        periodStart: basePeriod.periodStart,
-        periodEnd: basePeriod.periodEnd,
-        startValue: basePeriod.startValue,
-        endValue: basePeriod.endValue,
-        consumption: totalConsumption,
-        startInterpolated: anyInterpolated,
-        endInterpolated: anyInterpolated,
-      );
-    }).toList();
+    }
+
+    final sortedStarts = consumptionByMonth.keys.toList()
+      ..sort((a, b) => a.compareTo(b));
+
+    return sortedStarts
+        .map((start) => PeriodConsumption(
+              periodStart: start,
+              periodEnd: periodEndByMonth[start]!,
+              startValue: 0,
+              endValue: 0,
+              consumption: consumptionByMonth[start]!,
+              startInterpolated: interpolatedByMonth[start]!,
+              endInterpolated: interpolatedByMonth[start]!,
+            ))
+        .toList();
   }
 
-  /// Aggregate daily boundaries across multiple meters.
+  /// Aggregate daily boundaries across multiple meters (each split into
+  /// reset-runs). Summation is keyed by timestamp (not list index); a boundary
+  /// that falls inside a gap simply doesn't exist for that meter and is skipped.
   List<TimestampedValue> _aggregateDailyBoundaries(
-    List<List<ReadingPoint>> readingsPerMeter,
+    List<List<List<ReadingPoint>>> readingsPerMeter,
     DateTime rangeStart,
     DateTime rangeEnd,
   ) {
     if (readingsPerMeter.isEmpty) return [];
 
-    final perMeterBoundaries = readingsPerMeter
-        .map((readings) => _interpolationService.getMonthlyBoundaries(
-              readings: readings,
-              rangeStart: rangeStart,
-              rangeEnd: rangeEnd,
-            ))
-        .toList();
+    final valueByTs = <DateTime, double>{};
+    final interpolatedByTs = <DateTime, bool>{};
 
-    if (perMeterBoundaries.length == 1) return perMeterBoundaries.first;
-
-    final base = perMeterBoundaries.first;
-    return base.asMap().entries.map((entry) {
-      final i = entry.key;
-      final baseVal = entry.value;
-      var totalValue = baseVal.value;
-      var anyInterpolated = baseVal.isInterpolated;
-      for (int m = 1; m < perMeterBoundaries.length; m++) {
-        if (i < perMeterBoundaries[m].length) {
-          totalValue += perMeterBoundaries[m][i].value;
-          anyInterpolated =
-              anyInterpolated || perMeterBoundaries[m][i].isInterpolated;
+    for (final meterRuns in readingsPerMeter) {
+      for (final run in meterRuns) {
+        final boundaries = _interpolationService.getMonthlyBoundaries(
+          readings: run,
+          rangeStart: rangeStart,
+          rangeEnd: rangeEnd,
+        );
+        for (final b in boundaries) {
+          valueByTs.update(
+            b.timestamp,
+            (v) => v + b.value,
+            ifAbsent: () => b.value,
+          );
+          interpolatedByTs.update(
+            b.timestamp,
+            (v) => v || b.isInterpolated,
+            ifAbsent: () => b.isInterpolated,
+          );
         }
       }
-      return TimestampedValue(
-        timestamp: baseVal.timestamp,
-        value: totalValue,
-        isInterpolated: anyInterpolated,
-      );
-    }).toList();
+    }
+
+    final sortedTs = valueByTs.keys.toList()
+      ..sort((a, b) => a.compareTo(b));
+
+    return sortedTs
+        .map((ts) => TimestampedValue(
+              timestamp: ts,
+              value: valueByTs[ts]!,
+              isInterpolated: interpolatedByTs[ts]!,
+            ))
+        .toList();
   }
 }
