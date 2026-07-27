@@ -43,6 +43,7 @@ void main() {
         heatingMeterId: 1,
         timestamp: DateTime(2024, 1, 15, 10, 30),
         value: 1234.5,
+        isReset: false,
       );
 
       await tester.pumpWidget(buildTestWidget(reading: reading));
@@ -145,6 +146,7 @@ void main() {
         heatingMeterId: 1,
         timestamp: DateTime(2024, 1, 15, 10, 30),
         value: 1234.5,
+        isReset: false,
       );
 
       await tester.pumpWidget(MaterialApp(

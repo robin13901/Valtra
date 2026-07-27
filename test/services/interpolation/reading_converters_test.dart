@@ -12,12 +12,14 @@ void main() {
             householdId: 1,
             timestamp: DateTime(2024, 1, 1),
             valueKwh: 100.0,
+            isReset: false,
           ),
           ElectricityReading(
             id: 2,
             householdId: 1,
             timestamp: DateTime(2024, 2, 1),
             valueKwh: 200.0,
+            isReset: false,
           ),
         ];
 
@@ -43,6 +45,7 @@ void main() {
             householdId: 1,
             timestamp: DateTime(2024, 1, 1),
             valueCubicMeters: 50.0,
+            isReset: false,
           ),
         ];
 
@@ -66,6 +69,7 @@ void main() {
             waterMeterId: 1,
             timestamp: DateTime(2024, 1, 1),
             valueCubicMeters: 30.0,
+            isReset: false,
           ),
         ];
 
@@ -88,6 +92,7 @@ void main() {
             heatingMeterId: 1,
             timestamp: DateTime(2024, 1, 1),
             value: 75.5,
+            isReset: false,
           ),
         ];
 
@@ -108,12 +113,14 @@ void main() {
             id: 1,
             householdId: 1,
             timestamp: DateTime(2024, 3, 1),
-            valueKwh: 300.0),
+            valueKwh: 300.0,
+            isReset: false),
         ElectricityReading(
             id: 2,
             householdId: 1,
             timestamp: DateTime(2024, 1, 1),
-            valueKwh: 100.0),
+            valueKwh: 100.0,
+            isReset: false),
       ];
 
       final result = fromElectricityReadings(electricityReadings);
@@ -121,6 +128,86 @@ void main() {
       // Order should be preserved (not sorted)
       expect(result[0].value, 300.0);
       expect(result[1].value, 100.0);
+    });
+
+    group('resetPointsFromXxx', () {
+      test('electricity maps reset markers', () {
+        final points = resetPointsFromElectricity([
+          ElectricityReading(
+            id: 1,
+            householdId: 1,
+            timestamp: DateTime(2026, 5, 29),
+            valueKwh: 4419.0,
+            isReset: false,
+          ),
+          ElectricityReading(
+            id: 2,
+            householdId: 1,
+            timestamp: DateTime(2026, 7, 25),
+            valueKwh: 51.0,
+            isReset: true,
+            previousMeterValue: 4500.0,
+          ),
+        ]);
+
+        expect(points.length, 2);
+        expect(points[0].isReset, false);
+        expect(points[0].previousMeterValue, isNull);
+        expect(points[1].value, 51.0);
+        expect(points[1].isReset, true);
+        expect(points[1].previousMeterValue, 4500.0);
+      });
+
+      test('gas maps reset markers', () {
+        final points = resetPointsFromGas([
+          GasReading(
+            id: 1,
+            householdId: 1,
+            timestamp: DateTime(2026, 1, 1),
+            valueCubicMeters: 12.0,
+            isReset: true,
+          ),
+        ]);
+        expect(points.single.isReset, true);
+        expect(points.single.previousMeterValue, isNull);
+        expect(points.single.value, 12.0);
+      });
+
+      test('water maps reset markers', () {
+        final points = resetPointsFromWater([
+          WaterReading(
+            id: 1,
+            waterMeterId: 1,
+            timestamp: DateTime(2026, 1, 1),
+            valueCubicMeters: 7.0,
+            isReset: true,
+            previousMeterValue: 300.0,
+          ),
+        ]);
+        expect(points.single.value, 7.0);
+        expect(points.single.previousMeterValue, 300.0);
+      });
+
+      test('heating maps reset markers', () {
+        final points = resetPointsFromHeating([
+          HeatingReading(
+            id: 1,
+            heatingMeterId: 1,
+            timestamp: DateTime(2026, 1, 1),
+            value: 3.0,
+            isReset: false,
+          ),
+        ]);
+        expect(points.single.value, 3.0);
+        expect(points.single.isReset, false);
+      });
+
+      test('empty lists return empty', () {
+        expect(resetPointsFromElectricity([]), isEmpty);
+        expect(resetPointsFromGas([]), isEmpty);
+        expect(resetPointsFromWater([]), isEmpty);
+        expect(resetPointsFromHeating([]), isEmpty);
+      });
     });
   });
 }

@@ -25,3 +25,48 @@ List<ReadingPoint> fromHeatingReadings(List<HeatingReading> readings) =>
     readings
         .map((r) => (timestamp: r.timestamp, value: r.value))
         .toList();
+
+/// Converts electricity readings to [ResetPoint] (carries reset markers).
+List<ResetPoint> resetPointsFromElectricity(
+        List<ElectricityReading> readings) =>
+    readings
+        .map((r) => (
+              timestamp: r.timestamp,
+              value: r.valueKwh,
+              isReset: r.isReset,
+              previousMeterValue: r.previousMeterValue,
+            ))
+        .toList();
+
+/// Converts gas readings to [ResetPoint] (carries reset markers).
+List<ResetPoint> resetPointsFromGas(List<GasReading> readings) =>
+    readings
+        .map((r) => (
+              timestamp: r.timestamp,
+              value: r.valueCubicMeters,
+              isReset: r.isReset,
+              previousMeterValue: r.previousMeterValue,
+            ))
+        .toList();
+
+/// Converts water readings to [ResetPoint] (carries reset markers).
+List<ResetPoint> resetPointsFromWater(List<WaterReading> readings) =>
+    readings
+        .map((r) => (
+              timestamp: r.timestamp,
+              value: r.valueCubicMeters,
+              isReset: r.isReset,
+              previousMeterValue: r.previousMeterValue,
+            ))
+        .toList();
+
+/// Converts heating readings to [ResetPoint] (carries reset markers).
+List<ResetPoint> resetPointsFromHeating(List<HeatingReading> readings) =>
+    readings
+        .map((r) => (
+              timestamp: r.timestamp,
+              value: r.value,
+              isReset: r.isReset,
+              previousMeterValue: r.previousMeterValue,
+            ))
+        .toList();

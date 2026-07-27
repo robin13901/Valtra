@@ -5,6 +5,19 @@ enum InterpolationMethod { linear }
 /// A generic reading point, agnostic of meter type.
 typedef ReadingPoint = ({DateTime timestamp, double value});
 
+/// A reading point that may mark the start of a new counter segment.
+///
+/// [isReset] true means this reading is the first of a new segment (the meter
+/// was reset or replaced). [previousMeterValue] is the final value of the OLD
+/// meter before removal: non-null bridges consumption across the reset
+/// (gapless), null leaves the crossing period as a gap.
+typedef ResetPoint = ({
+  DateTime timestamp,
+  double value,
+  bool isReset,
+  double? previousMeterValue,
+});
+
 /// A value at a specific point in time, possibly interpolated.
 class TimestampedValue {
   final DateTime timestamp;
@@ -122,12 +135,21 @@ class ReadingDisplayItem {
   /// The ID of the real reading (null for interpolated items).
   final int? readingId;
 
+  /// Whether this reading marks the start of a new counter segment (meter reset).
+  final bool isReset;
+
+  /// Whether a reset reading's consumption was bridged (old final value known).
+  /// Only meaningful when [isReset] is true.
+  final bool resetBridged;
+
   const ReadingDisplayItem({
     required this.timestamp,
     required this.value,
     required this.isInterpolated,
     this.delta,
     this.readingId,
+    this.isReset = false,
+    this.resetBridged = false,
   });
 
   @override
@@ -139,13 +161,24 @@ class ReadingDisplayItem {
           value == other.value &&
           isInterpolated == other.isInterpolated &&
           delta == other.delta &&
-          readingId == other.readingId;
+          readingId == other.readingId &&
+          isReset == other.isReset &&
+          resetBridged == other.resetBridged;
 
   @override
-  int get hashCode => Object.hash(timestamp, value, isInterpolated, delta, readingId);
+  int get hashCode => Object.hash(
+        timestamp,
+        value,
+        isInterpolated,
+        delta,
+        readingId,
+        isReset,
+        resetBridged,
+      );
 
   @override
   String toString() =>
       'ReadingDisplayItem(timestamp: $timestamp, value: $value, '
-      'isInterpolated: $isInterpolated, delta: $delta, readingId: $readingId)';
+      'isInterpolated: $isInterpolated, delta: $delta, readingId: $readingId, '
+      'isReset: $isReset, resetBridged: $resetBridged)';
 }

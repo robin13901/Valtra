@@ -43,6 +43,7 @@ void main() {
         waterMeterId: 1,
         timestamp: DateTime(2024, 1, 15, 10, 30),
         valueCubicMeters: 456.789,
+        isReset: false,
       );
 
       await tester.pumpWidget(buildTestWidget(reading: reading));
@@ -174,6 +175,7 @@ void main() {
         waterMeterId: 1,
         timestamp: DateTime(2024, 1, 15, 10, 30),
         valueCubicMeters: 456.789,
+        isReset: false,
       );
 
       await tester.pumpWidget(MaterialApp(
