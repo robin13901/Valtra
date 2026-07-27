@@ -245,21 +245,26 @@ void main() {
       expect(withDeltas[1].deltaCubicMeters, isNull); // First
     });
 
-    // UAC-G5: Validation Error
-    test('UAC-G5: Validation returns error when value < previous reading',
+    // UAC-G5: A lower value is now a meter-reset candidate, not an error.
+    test('UAC-G5: lower value is a reset candidate (not a validation error)',
         () async {
       // Add a reading of 100.5 m³
       await gasProvider.addReading(
           DateTime.now().subtract(const Duration(days: 1)), 100.5);
 
-      // Try to validate 95.0 m³
+      // Validating 95.0 m³ is no longer an error...
       final error = await gasProvider.validateReading(
         95.0,
         DateTime.now(),
       );
+      expect(error, isNull);
 
-      expect(error, isNotNull);
-      expect(error, 100.5);
+      // ...it is surfaced as a reset candidate instead.
+      final resetPrev = await gasProvider.checkResetCandidate(
+        95.0,
+        DateTime.now(),
+      );
+      expect(resetPrev, 100.5);
     });
 
     // UAC-G6: Navigation

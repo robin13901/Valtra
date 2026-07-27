@@ -22,7 +22,7 @@ class BackupRestoreService {
   static const _dbFileNameTemp = 'valtra-db-temp.sqlite';
 
   /// Expected schema version for valid Valtra databases.
-  static const expectedSchemaVersion = 5;
+  static const expectedSchemaVersion = 6;
 
   final Future<Directory> Function() _getDbDirectory;
   final Future<Directory> Function() _getTempDirectory;
