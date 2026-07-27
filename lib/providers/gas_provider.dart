@@ -7,6 +7,8 @@ import '../database/app_database.dart';
 import '../database/daos/gas_dao.dart';
 import '../services/interpolation/interpolation_service.dart';
 import '../services/interpolation/models.dart';
+import '../services/interpolation/reading_converters.dart';
+import '../services/interpolation/reset_segments.dart';
 
 /// Represents a reading with its calculated delta from the previous reading.
 class GasReadingWithDelta {
@@ -55,14 +57,27 @@ class GasProvider extends ChangeNotifier {
       // Previous reading is the next one in the list (older)
       final previous = i + 1 < _readings.length ? _readings[i + 1] : null;
 
-      final delta = previous != null
-          ? current.valueCubicMeters - previous.valueCubicMeters
-          : null;
-
-      result.add(GasReadingWithDelta(reading: current, deltaCubicMeters: delta));
+      result.add(GasReadingWithDelta(
+        reading: current,
+        deltaCubicMeters: _deltaFor(current, previous),
+      ));
     }
 
     return result;
+  }
+
+  /// Computes the delta from [previous] to [current], accounting for meter
+  /// resets. Bridged reset yields the true crossing consumption; gap reset
+  /// yields null.
+  double? _deltaFor(GasReading current, GasReading? previous) {
+    if (previous == null) return null;
+    if (current.isReset) {
+      final prevMeter = current.previousMeterValue;
+      if (prevMeter == null) return null; // gap
+      return (prevMeter - previous.valueCubicMeters) +
+          current.valueCubicMeters; // bridge
+    }
+    return current.valueCubicMeters - previous.valueCubicMeters;
   }
 
   /// List of display items that may include interpolated boundary values.
@@ -73,16 +88,15 @@ class GasProvider extends ChangeNotifier {
     for (var i = 0; i < _readings.length; i++) {
       final current = _readings[i];
       final previous = i + 1 < _readings.length ? _readings[i + 1] : null;
-      final delta = previous != null
-          ? current.valueCubicMeters - previous.valueCubicMeters
-          : null;
 
       realItems.add(ReadingDisplayItem(
         timestamp: current.timestamp,
         value: current.valueCubicMeters,
         isInterpolated: false,
-        delta: delta,
+        delta: _deltaFor(current, previous),
         readingId: current.id,
+        isReset: current.isReset,
+        resetBridged: current.isReset && current.previousMeterValue != null,
       ));
     }
 
@@ -90,41 +104,39 @@ class GasProvider extends ChangeNotifier {
       return realItems;
     }
 
-    final readingPoints = _readings
-        .map((r) => (timestamp: r.timestamp, value: r.valueCubicMeters))
-        .toList();
-    readingPoints.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    final oldest = readingPoints.first.timestamp;
-    final newest = readingPoints.last.timestamp;
-    final rangeStart = DateTime(oldest.year, oldest.month, 1);
-    final rangeEnd = DateTime(newest.year, newest.month + 1, 1);
-
-    final boundaries = _interpolationService.getMonthlyBoundaries(
-      readings: readingPoints,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-    );
+    // Compute interpolated boundaries per reset-run.
+    final runs = toContinuousRuns(resetPointsFromGas(_readings));
 
     final boundaryByMonth = <DateTime, double>{};
-    for (final b in boundaries) {
-      boundaryByMonth[b.timestamp] = b.value;
+    final interpolatedBoundaries = <TimestampedValue>[];
+    for (final run in runs) {
+      if (run.length < 2) continue;
+      final rangeStart =
+          DateTime(run.first.timestamp.year, run.first.timestamp.month, 1);
+      final rangeEnd =
+          DateTime(run.last.timestamp.year, run.last.timestamp.month + 1, 1);
+      final boundaries = _interpolationService.getMonthlyBoundaries(
+        readings: run,
+        rangeStart: rangeStart,
+        rangeEnd: rangeEnd,
+      );
+      for (final b in boundaries) {
+        boundaryByMonth[b.timestamp] = b.value;
+        if (b.isInterpolated) interpolatedBoundaries.add(b);
+      }
     }
 
-    final interpolatedItems = boundaries
-        .where((b) => b.isInterpolated)
-        .map((b) {
-          final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
-          final prevValue = boundaryByMonth[prevMonth];
-          final delta = prevValue != null ? b.value - prevValue : null;
-          return ReadingDisplayItem(
-            timestamp: b.timestamp,
-            value: b.value,
-            isInterpolated: true,
-            delta: delta != null && delta > 0 ? delta : null,
-          );
-        })
-        .toList();
+    final interpolatedItems = interpolatedBoundaries.map((b) {
+      final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
+      final prevValue = boundaryByMonth[prevMonth];
+      final delta = prevValue != null ? b.value - prevValue : null;
+      return ReadingDisplayItem(
+        timestamp: b.timestamp,
+        value: b.value,
+        isInterpolated: true,
+        delta: delta != null && delta > 0 ? delta : null,
+      );
+    }).toList();
 
     final merged = [...realItems, ...interpolatedItems];
     merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
@@ -169,6 +181,25 @@ class GasProvider extends ChangeNotifier {
     ));
   }
 
+  /// Adds a new reading that marks a meter reset (new counter segment).
+  Future<int> addReadingWithReset(
+    DateTime timestamp,
+    double valueCubicMeters, {
+    double? previousMeterValue,
+  }) async {
+    if (_householdId == null) {
+      throw StateError('No household selected');
+    }
+
+    return _dao.insertReading(GasReadingsCompanion.insert(
+      householdId: _householdId!,
+      timestamp: timestamp,
+      valueCubicMeters: valueCubicMeters,
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Updates an existing reading.
   Future<bool> updateReading(
       int id, DateTime timestamp, double valueCubicMeters) {
@@ -179,12 +210,44 @@ class GasProvider extends ChangeNotifier {
     ));
   }
 
+  /// Updates an existing reading, marking it as a meter reset.
+  Future<bool> updateReadingWithReset(
+    int id,
+    DateTime timestamp,
+    double valueCubicMeters, {
+    double? previousMeterValue,
+  }) {
+    return _dao.updateReading(GasReadingsCompanion(
+      id: Value(id),
+      timestamp: Value(timestamp),
+      valueCubicMeters: Value(valueCubicMeters),
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Deletes a reading by ID.
   Future<void> deleteReading(int id) {
     return _dao.deleteReading(id);
   }
 
-  /// Validates a reading value against the previous reading.
+  /// Checks whether [value] is lower than the previous reading (reset candidate).
+  Future<double?> checkResetCandidate(
+    double value,
+    DateTime timestamp, {
+    int? excludeId,
+  }) async {
+    if (_householdId == null) return null;
+    final previous = await _dao.getPreviousReading(_householdId!, timestamp);
+    if (previous != null &&
+        previous.id != excludeId &&
+        value < previous.valueCubicMeters) {
+      return previous.valueCubicMeters;
+    }
+    return null;
+  }
+
+  /// Validates a reading value against the NEXT reading (edit-mode upper bound).
   Future<double?> validateReading(
     double value,
     DateTime timestamp, {
@@ -192,18 +255,11 @@ class GasProvider extends ChangeNotifier {
   }) async {
     if (_householdId == null) return null;
 
-    final previous = await _dao.getPreviousReading(_householdId!, timestamp);
-
-    if (previous != null && previous.id != excludeId) {
-      if (value < previous.valueCubicMeters) {
-        return previous.valueCubicMeters;
-      }
-    }
-
     if (excludeId != null) {
       final next = await _dao.getNextReading(_householdId!, timestamp);
       if (next != null &&
           next.id != excludeId &&
+          !next.isReset &&
           next.valueCubicMeters < value) {
         return next.valueCubicMeters;
       }

@@ -67,7 +67,7 @@ void main() {
       );
     });
 
-    test('validateReading returns error when value < previous reading',
+    test('validateReading does not block a lower value (reset candidate)',
         () async {
       provider.setHouseholdId(householdId);
 
@@ -78,14 +78,18 @@ void main() {
         valueCubicMeters: 1000.0,
       ));
 
-      // Try to validate a smaller value
+      // A smaller value is no longer a validation error — routed to reset flow.
       final error = await provider.validateReading(
         900.0,
         DateTime.now(),
       );
+      expect(error, isNull);
 
-      expect(error, isNotNull);
-      expect(error, 1000.0);
+      final resetPrev = await provider.checkResetCandidate(
+        900.0,
+        DateTime.now(),
+      );
+      expect(resetPrev, 1000.0);
     });
 
     test('validateReading returns null for valid readings', () async {

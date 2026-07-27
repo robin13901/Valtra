@@ -7,6 +7,8 @@ import '../database/app_database.dart';
 import '../database/daos/heating_dao.dart';
 import '../services/interpolation/interpolation_service.dart';
 import '../services/interpolation/models.dart';
+import '../services/interpolation/reading_converters.dart';
+import '../services/interpolation/reset_segments.dart';
 
 /// Represents a reading with its calculated delta from the previous reading.
 class HeatingReadingWithDelta {
@@ -183,12 +185,44 @@ class HeatingProvider extends ChangeNotifier {
     ));
   }
 
+  /// Adds a new reading that marks a meter reset (new counter segment).
+  Future<int> addReadingWithReset(
+    int meterId,
+    DateTime timestamp,
+    double value, {
+    double? previousMeterValue,
+  }) {
+    return _dao.insertReading(HeatingReadingsCompanion.insert(
+      heatingMeterId: meterId,
+      timestamp: timestamp,
+      value: value,
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Updates an existing reading.
   Future<bool> updateReading(int id, DateTime timestamp, double value) {
     return _dao.updateReading(HeatingReadingsCompanion(
       id: Value(id),
       timestamp: Value(timestamp),
       value: Value(value),
+    ));
+  }
+
+  /// Updates an existing reading, marking it as a meter reset.
+  Future<bool> updateReadingWithReset(
+    int id,
+    DateTime timestamp,
+    double value, {
+    double? previousMeterValue,
+  }) {
+    return _dao.updateReading(HeatingReadingsCompanion(
+      id: Value(id),
+      timestamp: Value(timestamp),
+      value: Value(value),
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
     ));
   }
 
@@ -208,14 +242,26 @@ class HeatingProvider extends ChangeNotifier {
       final current = readings[i];
       final previous = i + 1 < readings.length ? readings[i + 1] : null;
 
-      final delta =
-          previous != null ? current.value - previous.value : null;
-
-      result
-          .add(HeatingReadingWithDelta(reading: current, delta: delta));
+      result.add(HeatingReadingWithDelta(
+        reading: current,
+        delta: _deltaFor(current, previous),
+      ));
     }
 
     return result;
+  }
+
+  /// Computes the delta from [previous] to [current], accounting for meter
+  /// resets. Bridged reset yields the true crossing consumption; gap reset
+  /// yields null.
+  double? _deltaFor(HeatingReading current, HeatingReading? previous) {
+    if (previous == null) return null;
+    if (current.isReset) {
+      final prevMeter = current.previousMeterValue;
+      if (prevMeter == null) return null; // gap
+      return (prevMeter - previous.value) + current.value; // bridge
+    }
+    return current.value - previous.value;
   }
 
   /// Gets display items for a meter that may include interpolated values.
@@ -227,15 +273,15 @@ class HeatingProvider extends ChangeNotifier {
     for (var i = 0; i < readings.length; i++) {
       final current = readings[i];
       final previous = i + 1 < readings.length ? readings[i + 1] : null;
-      final delta =
-          previous != null ? current.value - previous.value : null;
 
       realItems.add(ReadingDisplayItem(
         timestamp: current.timestamp,
         value: current.value,
         isInterpolated: false,
-        delta: delta,
+        delta: _deltaFor(current, previous),
         readingId: current.id,
+        isReset: current.isReset,
+        resetBridged: current.isReset && current.previousMeterValue != null,
       ));
     }
 
@@ -243,41 +289,39 @@ class HeatingProvider extends ChangeNotifier {
       return realItems;
     }
 
-    final readingPoints = readings
-        .map((r) => (timestamp: r.timestamp, value: r.value))
-        .toList();
-    readingPoints.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    final oldest = readingPoints.first.timestamp;
-    final newest = readingPoints.last.timestamp;
-    final rangeStart = DateTime(oldest.year, oldest.month, 1);
-    final rangeEnd = DateTime(newest.year, newest.month + 1, 1);
-
-    final boundaries = _interpolationService.getMonthlyBoundaries(
-      readings: readingPoints,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-    );
+    // Compute interpolated boundaries per reset-run.
+    final runs = toContinuousRuns(resetPointsFromHeating(readings));
 
     final boundaryByMonth = <DateTime, double>{};
-    for (final b in boundaries) {
-      boundaryByMonth[b.timestamp] = b.value;
+    final interpolatedBoundaries = <TimestampedValue>[];
+    for (final run in runs) {
+      if (run.length < 2) continue;
+      final rangeStart =
+          DateTime(run.first.timestamp.year, run.first.timestamp.month, 1);
+      final rangeEnd =
+          DateTime(run.last.timestamp.year, run.last.timestamp.month + 1, 1);
+      final boundaries = _interpolationService.getMonthlyBoundaries(
+        readings: run,
+        rangeStart: rangeStart,
+        rangeEnd: rangeEnd,
+      );
+      for (final b in boundaries) {
+        boundaryByMonth[b.timestamp] = b.value;
+        if (b.isInterpolated) interpolatedBoundaries.add(b);
+      }
     }
 
-    final interpolatedItems = boundaries
-        .where((b) => b.isInterpolated)
-        .map((b) {
-          final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
-          final prevValue = boundaryByMonth[prevMonth];
-          final delta = prevValue != null ? b.value - prevValue : null;
-          return ReadingDisplayItem(
-            timestamp: b.timestamp,
-            value: b.value,
-            isInterpolated: true,
-            delta: delta != null && delta > 0 ? delta : null,
-          );
-        })
-        .toList();
+    final interpolatedItems = interpolatedBoundaries.map((b) {
+      final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
+      final prevValue = boundaryByMonth[prevMonth];
+      final delta = prevValue != null ? b.value - prevValue : null;
+      return ReadingDisplayItem(
+        timestamp: b.timestamp,
+        value: b.value,
+        isInterpolated: true,
+        delta: delta != null && delta > 0 ? delta : null,
+      );
+    }).toList();
 
     final merged = [...realItems, ...interpolatedItems];
     merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
@@ -285,24 +329,35 @@ class HeatingProvider extends ChangeNotifier {
     return merged;
   }
 
-  /// Validates a reading value against surrounding readings.
-  Future<double?> validateReading(
+  /// Checks whether [value] is lower than the previous reading (reset candidate).
+  Future<double?> checkResetCandidate(
     int meterId,
     double value,
     DateTime timestamp, {
     int? excludeId,
   }) async {
     final previous = await _dao.getPreviousReading(meterId, timestamp);
-
-    if (previous != null && previous.id != excludeId) {
-      if (value < previous.value) {
-        return previous.value;
-      }
+    if (previous != null &&
+        previous.id != excludeId &&
+        value < previous.value) {
+      return previous.value;
     }
+    return null;
+  }
 
+  /// Validates a reading value against the NEXT reading (edit-mode upper bound).
+  Future<double?> validateReading(
+    int meterId,
+    double value,
+    DateTime timestamp, {
+    int? excludeId,
+  }) async {
     if (excludeId != null) {
       final next = await _dao.getNextReading(meterId, timestamp);
-      if (next != null && next.id != excludeId && next.value < value) {
+      if (next != null &&
+          next.id != excludeId &&
+          !next.isReset &&
+          next.value < value) {
         return next.value;
       }
     }

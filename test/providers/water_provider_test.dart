@@ -252,15 +252,21 @@ void main() {
       expect(error, isNull);
     });
 
-    test('validateReading returns error for value less than previous', () async {
+    test('validateReading does not block a lower value (reset candidate)',
+        () async {
       final error = await provider.validateReading(
         meterId,
         50.0, // Less than 100.0
         DateTime(2024, 2, 1),
       );
+      expect(error, isNull);
 
-      expect(error, isNotNull);
-      expect(error, 100.0);
+      final resetPrev = await provider.checkResetCandidate(
+        meterId,
+        50.0,
+        DateTime(2024, 2, 1),
+      );
+      expect(resetPrev, 100.0);
     });
 
     test('validateReading handles excludeId for editing', () async {

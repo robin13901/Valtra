@@ -7,6 +7,8 @@ import '../database/app_database.dart';
 import '../database/daos/electricity_dao.dart';
 import '../services/interpolation/interpolation_service.dart';
 import '../services/interpolation/models.dart';
+import '../services/interpolation/reading_converters.dart';
+import '../services/interpolation/reset_segments.dart';
 
 /// Represents a reading with its calculated delta from the previous reading.
 class ReadingWithDelta {
@@ -55,14 +57,26 @@ class ElectricityProvider extends ChangeNotifier {
       // Previous reading is the next one in the list (older)
       final previous = i + 1 < _readings.length ? _readings[i + 1] : null;
 
-      final delta = previous != null
-          ? current.valueKwh - previous.valueKwh
-          : null;
-
-      result.add(ReadingWithDelta(reading: current, deltaKwh: delta));
+      result.add(ReadingWithDelta(
+        reading: current,
+        deltaKwh: _deltaFor(current, previous),
+      ));
     }
 
     return result;
+  }
+
+  /// Computes the delta from [previous] to [current], accounting for meter
+  /// resets. A bridged reset (old final value known) yields the true crossing
+  /// consumption; a gap reset yields null (list shows a "new counter" label).
+  double? _deltaFor(ElectricityReading current, ElectricityReading? previous) {
+    if (previous == null) return null;
+    if (current.isReset) {
+      final prevMeter = current.previousMeterValue;
+      if (prevMeter == null) return null; // gap
+      return (prevMeter - previous.valueKwh) + current.valueKwh; // bridge
+    }
+    return current.valueKwh - previous.valueKwh;
   }
 
   /// List of display items that may include interpolated boundary values.
@@ -78,15 +92,15 @@ class ElectricityProvider extends ChangeNotifier {
     for (var i = 0; i < _readings.length; i++) {
       final current = _readings[i];
       final previous = i + 1 < _readings.length ? _readings[i + 1] : null;
-      final delta =
-          previous != null ? current.valueKwh - previous.valueKwh : null;
 
       realItems.add(ReadingDisplayItem(
         timestamp: current.timestamp,
         value: current.valueKwh,
         isInterpolated: false,
-        delta: delta,
+        delta: _deltaFor(current, previous),
         readingId: current.id,
+        isReset: current.isReset,
+        resetBridged: current.isReset && current.previousMeterValue != null,
       ));
     }
 
@@ -94,46 +108,40 @@ class ElectricityProvider extends ChangeNotifier {
       return realItems;
     }
 
-    // Compute interpolated boundaries
-    final readingPoints = _readings
-        .map((r) => (timestamp: r.timestamp, value: r.valueKwh))
-        .toList();
-    // Sort ascending for interpolation service
-    readingPoints.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    // Compute interpolated boundaries per reset-run so a reset never produces
+    // a spurious boundary spanning a gap, and bridged resets stay continuous.
+    final runs = toContinuousRuns(resetPointsFromElectricity(_readings));
 
-    final oldest = readingPoints.first.timestamp;
-    final newest = readingPoints.last.timestamp;
-    final rangeStart = DateTime(oldest.year, oldest.month, 1);
-    final rangeEnd = DateTime(newest.year, newest.month + 1, 1);
-
-    final boundaries = _interpolationService.getMonthlyBoundaries(
-      readings: readingPoints,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-    );
-
-    // Build lookup of all boundary values (interpolated AND exact matches)
-    // so we can compute month-to-month deltas for interpolated items.
     final boundaryByMonth = <DateTime, double>{};
-    for (final b in boundaries) {
-      boundaryByMonth[b.timestamp] = b.value;
+    final interpolatedBoundaries = <TimestampedValue>[];
+    for (final run in runs) {
+      if (run.length < 2) continue;
+      final rangeStart = DateTime(run.first.timestamp.year,
+          run.first.timestamp.month, 1);
+      final rangeEnd =
+          DateTime(run.last.timestamp.year, run.last.timestamp.month + 1, 1);
+      final boundaries = _interpolationService.getMonthlyBoundaries(
+        readings: run,
+        rangeStart: rangeStart,
+        rangeEnd: rangeEnd,
+      );
+      for (final b in boundaries) {
+        boundaryByMonth[b.timestamp] = b.value;
+        if (b.isInterpolated) interpolatedBoundaries.add(b);
+      }
     }
 
-    // Filter to only interpolated boundaries (non-exact matches)
-    final interpolatedItems = boundaries
-        .where((b) => b.isInterpolated)
-        .map((b) {
-          final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
-          final prevValue = boundaryByMonth[prevMonth];
-          final delta = prevValue != null ? b.value - prevValue : null;
-          return ReadingDisplayItem(
-            timestamp: b.timestamp,
-            value: b.value,
-            isInterpolated: true,
-            delta: delta != null && delta > 0 ? delta : null,
-          );
-        })
-        .toList();
+    final interpolatedItems = interpolatedBoundaries.map((b) {
+      final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
+      final prevValue = boundaryByMonth[prevMonth];
+      final delta = prevValue != null ? b.value - prevValue : null;
+      return ReadingDisplayItem(
+        timestamp: b.timestamp,
+        value: b.value,
+        isInterpolated: true,
+        delta: delta != null && delta > 0 ? delta : null,
+      );
+    }).toList();
 
     // Merge and sort newest first
     final merged = [...realItems, ...interpolatedItems];
@@ -179,6 +187,28 @@ class ElectricityProvider extends ChangeNotifier {
     ));
   }
 
+  /// Adds a new reading that marks a meter reset (new counter segment).
+  ///
+  /// [previousMeterValue] is the final value of the old meter before removal:
+  /// non-null bridges consumption across the reset, null leaves a gap.
+  Future<int> addReadingWithReset(
+    DateTime timestamp,
+    double valueKwh, {
+    double? previousMeterValue,
+  }) async {
+    if (_householdId == null) {
+      throw StateError('No household selected');
+    }
+
+    return _dao.insertReading(ElectricityReadingsCompanion.insert(
+      householdId: _householdId!,
+      timestamp: timestamp,
+      valueKwh: valueKwh,
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Updates an existing reading.
   Future<bool> updateReading(int id, DateTime timestamp, double valueKwh) {
     return _dao.updateReading(ElectricityReadingsCompanion(
@@ -188,15 +218,50 @@ class ElectricityProvider extends ChangeNotifier {
     ));
   }
 
+  /// Updates an existing reading, marking it as a meter reset.
+  Future<bool> updateReadingWithReset(
+    int id,
+    DateTime timestamp,
+    double valueKwh, {
+    double? previousMeterValue,
+  }) {
+    return _dao.updateReading(ElectricityReadingsCompanion(
+      id: Value(id),
+      timestamp: Value(timestamp),
+      valueKwh: Value(valueKwh),
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Deletes a reading by ID.
   Future<void> deleteReading(int id) {
     return _dao.deleteReading(id);
   }
 
-  /// Validates a reading value against the previous reading.
+  /// Checks whether [value] is lower than the previous reading (a reset
+  /// candidate). Returns the previous reading's value if so, else null.
+  /// Ignores the reading being edited ([excludeId]).
+  Future<double?> checkResetCandidate(
+    double value,
+    DateTime timestamp, {
+    int? excludeId,
+  }) async {
+    if (_householdId == null) return null;
+    final previous = await _dao.getPreviousReading(_householdId!, timestamp);
+    if (previous != null &&
+        previous.id != excludeId &&
+        value < previous.valueKwh) {
+      return previous.valueKwh;
+    }
+    return null;
+  }
+
+  /// Validates a reading value against the NEXT reading (edit-mode upper bound).
   ///
-  /// Returns the boundary value as a raw double if invalid, null if valid.
-  /// When editing (excludeId provided), finds the previous reading relative to that reading.
+  /// The "lower than previous" case is no longer an error here — it is handled
+  /// as a possible meter reset via [checkResetCandidate]. Returns the boundary
+  /// value as a raw double if invalid, null if valid.
   Future<double?> validateReading(
     double value,
     DateTime timestamp, {
@@ -204,21 +269,15 @@ class ElectricityProvider extends ChangeNotifier {
   }) async {
     if (_householdId == null) return null;
 
-    // Get the reading immediately before this timestamp
-    final previous = await _dao.getPreviousReading(_householdId!, timestamp);
-
-    // If there's a previous reading and it's not the one we're editing
-    if (previous != null && previous.id != excludeId) {
-      if (value < previous.valueKwh) {
-        return previous.valueKwh;
-      }
-    }
-
-    // Also check if there's a next reading that would become invalid
+    // In edit mode, ensure the value doesn't exceed the next reading — unless
+    // that next reading starts a new segment (a reset), where the drop is
+    // expected and must not be treated as an upper-bound violation.
     if (excludeId != null) {
       final next = await _dao.getNextReading(_householdId!, timestamp);
-      if (next != null && next.id != excludeId && next.valueKwh < value) {
-        // The new value would be greater than the next reading
+      if (next != null &&
+          next.id != excludeId &&
+          !next.isReset &&
+          next.valueKwh < value) {
         return next.valueKwh;
       }
     }

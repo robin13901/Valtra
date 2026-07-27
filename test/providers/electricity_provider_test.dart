@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/database/daos/electricity_dao.dart';
@@ -67,7 +68,7 @@ void main() {
       );
     });
 
-    test('validateReading returns error when value < previous reading',
+    test('validateReading does not block a lower value (reset candidate)',
         () async {
       provider.setHouseholdId(householdId);
 
@@ -78,14 +79,20 @@ void main() {
         valueKwh: 1000.0,
       ));
 
-      // Try to validate a smaller value
+      // A smaller value is no longer a validation error — it is routed to the
+      // meter-reset flow via checkResetCandidate instead.
       final error = await provider.validateReading(
         900.0,
         DateTime.now(),
       );
+      expect(error, isNull);
 
-      expect(error, isNotNull);
-      expect(error, 1000.0);
+      // checkResetCandidate surfaces the previous value as a reset candidate.
+      final resetPrev = await provider.checkResetCandidate(
+        900.0,
+        DateTime.now(),
+      );
+      expect(resetPrev, 1000.0);
     });
 
     test('validateReading returns null for valid readings', () async {
@@ -346,6 +353,129 @@ void main() {
       expect(mar1.length, 1);
       expect(mar1.first.delta, isNotNull);
       expect(mar1.first.delta!, closeTo(mar1.first.value - feb1.first.value, 0.01));
+    });
+  });
+
+  group('ElectricityProvider - meter reset', () {
+    test('checkResetCandidate returns null when no previous reading', () async {
+      provider.setHouseholdId(householdId);
+      final result =
+          await provider.checkResetCandidate(50.0, DateTime(2026, 7, 25));
+      expect(result, isNull);
+    });
+
+    test('checkResetCandidate ignores the reading being edited', () async {
+      provider.setHouseholdId(householdId);
+      final id = await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 5, 29),
+        valueKwh: 4419.0,
+      ));
+
+      // Editing that same reading to a lower value must not flag itself.
+      final result = await provider.checkResetCandidate(
+        100.0,
+        DateTime(2026, 5, 29),
+        excludeId: id,
+      );
+      expect(result, isNull);
+    });
+
+    test('addReadingWithReset persists reset flags (bridge)', () async {
+      provider.setHouseholdId(householdId);
+      await provider.addReadingWithReset(
+        DateTime(2026, 7, 25),
+        51.0,
+        previousMeterValue: 4500.0,
+      );
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      final reading = provider.readings.single;
+      expect(reading.isReset, true);
+      expect(reading.previousMeterValue, 4500.0);
+    });
+
+    test('addReadingWithReset persists gap reset (null previous value)',
+        () async {
+      provider.setHouseholdId(householdId);
+      await provider.addReadingWithReset(DateTime(2026, 7, 25), 51.0);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      final reading = provider.readings.single;
+      expect(reading.isReset, true);
+      expect(reading.previousMeterValue, isNull);
+    });
+
+    test('readingsWithDeltas: bridged reset yields positive crossing delta',
+        () async {
+      provider.setHouseholdId(householdId);
+      await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 5, 29),
+        valueKwh: 4419.0,
+      ));
+      await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 7, 25),
+        valueKwh: 51.0,
+        isReset: const Value(true),
+        previousMeterValue: const Value(4500.0),
+      ));
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      final withDeltas = provider.readingsWithDeltas;
+      // newest first: index 0 is the reset reading
+      expect(withDeltas.first.reading.isReset, true);
+      // (4500 - 4419) + 51 = 132
+      expect(withDeltas.first.deltaKwh, closeTo(132.0, 0.01));
+    });
+
+    test('readingsWithDeltas: gap reset yields null delta (no negative)',
+        () async {
+      provider.setHouseholdId(householdId);
+      await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 5, 29),
+        valueKwh: 4419.0,
+      ));
+      await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 7, 25),
+        valueKwh: 51.0,
+        isReset: const Value(true),
+      ));
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      final withDeltas = provider.readingsWithDeltas;
+      expect(withDeltas.first.reading.isReset, true);
+      expect(withDeltas.first.deltaKwh, isNull);
+    });
+
+    test('validateReading skips upper-bound when next reading is a reset',
+        () async {
+      provider.setHouseholdId(householdId);
+      final firstId =
+          await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 5, 1),
+        valueKwh: 4000.0,
+      ));
+      // Next reading is a reset (drops to 51).
+      await dao.insertReading(ElectricityReadingsCompanion.insert(
+        householdId: householdId,
+        timestamp: DateTime(2026, 7, 1),
+        valueKwh: 51.0,
+        isReset: const Value(true),
+      ));
+
+      // Editing the first reading up to 4419 must NOT trip the upper bound
+      // against the reset reading (51).
+      final error = await provider.validateReading(
+        4419.0,
+        DateTime(2026, 5, 1),
+        excludeId: firstId,
+      );
+      expect(error, isNull);
     });
   });
 }

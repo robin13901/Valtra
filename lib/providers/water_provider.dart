@@ -8,6 +8,8 @@ import '../database/daos/water_dao.dart';
 import '../database/tables.dart';
 import '../services/interpolation/interpolation_service.dart';
 import '../services/interpolation/models.dart';
+import '../services/interpolation/reading_converters.dart';
+import '../services/interpolation/reset_segments.dart';
 
 /// Represents a reading with its calculated delta from the previous reading.
 class WaterReadingWithDelta {
@@ -159,6 +161,22 @@ class WaterProvider extends ChangeNotifier {
     ));
   }
 
+  /// Adds a new reading that marks a meter reset (new counter segment).
+  Future<int> addReadingWithReset(
+    int meterId,
+    DateTime timestamp,
+    double valueCubicMeters, {
+    double? previousMeterValue,
+  }) {
+    return _dao.insertReading(WaterReadingsCompanion.insert(
+      waterMeterId: meterId,
+      timestamp: timestamp,
+      valueCubicMeters: valueCubicMeters,
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
+    ));
+  }
+
   /// Updates an existing reading.
   Future<bool> updateReading(
       int id, DateTime timestamp, double valueCubicMeters) {
@@ -166,6 +184,22 @@ class WaterProvider extends ChangeNotifier {
       id: Value(id),
       timestamp: Value(timestamp),
       valueCubicMeters: Value(valueCubicMeters),
+    ));
+  }
+
+  /// Updates an existing reading, marking it as a meter reset.
+  Future<bool> updateReadingWithReset(
+    int id,
+    DateTime timestamp,
+    double valueCubicMeters, {
+    double? previousMeterValue,
+  }) {
+    return _dao.updateReading(WaterReadingsCompanion(
+      id: Value(id),
+      timestamp: Value(timestamp),
+      valueCubicMeters: Value(valueCubicMeters),
+      isReset: const Value(true),
+      previousMeterValue: Value(previousMeterValue),
     ));
   }
 
@@ -188,14 +222,27 @@ class WaterProvider extends ChangeNotifier {
       // Previous reading is the next one in the list (older)
       final previous = i + 1 < readings.length ? readings[i + 1] : null;
 
-      final delta = previous != null
-          ? current.valueCubicMeters - previous.valueCubicMeters
-          : null;
-
-      result.add(WaterReadingWithDelta(reading: current, deltaCubicMeters: delta));
+      result.add(WaterReadingWithDelta(
+        reading: current,
+        deltaCubicMeters: _deltaFor(current, previous),
+      ));
     }
 
     return result;
+  }
+
+  /// Computes the delta from [previous] to [current], accounting for meter
+  /// resets. Bridged reset yields the true crossing consumption; gap reset
+  /// yields null.
+  double? _deltaFor(WaterReading current, WaterReading? previous) {
+    if (previous == null) return null;
+    if (current.isReset) {
+      final prevMeter = current.previousMeterValue;
+      if (prevMeter == null) return null; // gap
+      return (prevMeter - previous.valueCubicMeters) +
+          current.valueCubicMeters; // bridge
+    }
+    return current.valueCubicMeters - previous.valueCubicMeters;
   }
 
   /// Gets display items for a meter that may include interpolated values.
@@ -207,16 +254,15 @@ class WaterProvider extends ChangeNotifier {
     for (var i = 0; i < readings.length; i++) {
       final current = readings[i];
       final previous = i + 1 < readings.length ? readings[i + 1] : null;
-      final delta = previous != null
-          ? current.valueCubicMeters - previous.valueCubicMeters
-          : null;
 
       realItems.add(ReadingDisplayItem(
         timestamp: current.timestamp,
         value: current.valueCubicMeters,
         isInterpolated: false,
-        delta: delta,
+        delta: _deltaFor(current, previous),
         readingId: current.id,
+        isReset: current.isReset,
+        resetBridged: current.isReset && current.previousMeterValue != null,
       ));
     }
 
@@ -224,41 +270,39 @@ class WaterProvider extends ChangeNotifier {
       return realItems;
     }
 
-    final readingPoints = readings
-        .map((r) => (timestamp: r.timestamp, value: r.valueCubicMeters))
-        .toList();
-    readingPoints.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    final oldest = readingPoints.first.timestamp;
-    final newest = readingPoints.last.timestamp;
-    final rangeStart = DateTime(oldest.year, oldest.month, 1);
-    final rangeEnd = DateTime(newest.year, newest.month + 1, 1);
-
-    final boundaries = _interpolationService.getMonthlyBoundaries(
-      readings: readingPoints,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-    );
+    // Compute interpolated boundaries per reset-run.
+    final runs = toContinuousRuns(resetPointsFromWater(readings));
 
     final boundaryByMonth = <DateTime, double>{};
-    for (final b in boundaries) {
-      boundaryByMonth[b.timestamp] = b.value;
+    final interpolatedBoundaries = <TimestampedValue>[];
+    for (final run in runs) {
+      if (run.length < 2) continue;
+      final rangeStart =
+          DateTime(run.first.timestamp.year, run.first.timestamp.month, 1);
+      final rangeEnd =
+          DateTime(run.last.timestamp.year, run.last.timestamp.month + 1, 1);
+      final boundaries = _interpolationService.getMonthlyBoundaries(
+        readings: run,
+        rangeStart: rangeStart,
+        rangeEnd: rangeEnd,
+      );
+      for (final b in boundaries) {
+        boundaryByMonth[b.timestamp] = b.value;
+        if (b.isInterpolated) interpolatedBoundaries.add(b);
+      }
     }
 
-    final interpolatedItems = boundaries
-        .where((b) => b.isInterpolated)
-        .map((b) {
-          final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
-          final prevValue = boundaryByMonth[prevMonth];
-          final delta = prevValue != null ? b.value - prevValue : null;
-          return ReadingDisplayItem(
-            timestamp: b.timestamp,
-            value: b.value,
-            isInterpolated: true,
-            delta: delta != null && delta > 0 ? delta : null,
-          );
-        })
-        .toList();
+    final interpolatedItems = interpolatedBoundaries.map((b) {
+      final prevMonth = DateTime(b.timestamp.year, b.timestamp.month - 1, 1);
+      final prevValue = boundaryByMonth[prevMonth];
+      final delta = prevValue != null ? b.value - prevValue : null;
+      return ReadingDisplayItem(
+        timestamp: b.timestamp,
+        value: b.value,
+        isInterpolated: true,
+        delta: delta != null && delta > 0 ? delta : null,
+      );
+    }).toList();
 
     final merged = [...realItems, ...interpolatedItems];
     merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
@@ -271,27 +315,37 @@ class WaterProvider extends ChangeNotifier {
     return _dao.getLatestReading(meterId);
   }
 
-  /// Validates a reading value against surrounding readings.
+  /// Checks whether [value] is lower than the previous reading (reset candidate).
+  Future<double?> checkResetCandidate(
+    int meterId,
+    double value,
+    DateTime timestamp, {
+    int? excludeId,
+  }) async {
+    final previous = await _dao.getPreviousReading(meterId, timestamp);
+    if (previous != null &&
+        previous.id != excludeId &&
+        value < previous.valueCubicMeters) {
+      return previous.valueCubicMeters;
+    }
+    return null;
+  }
+
+  /// Validates a reading value against the NEXT reading (edit-mode upper bound).
   Future<double?> validateReading(
     int meterId,
     double value,
     DateTime timestamp, {
     int? excludeId,
   }) async {
-    // Get the reading immediately before this timestamp
-    final previous = await _dao.getPreviousReading(meterId, timestamp);
-
-    // If there's a previous reading and it's not the one we're editing
-    if (previous != null && previous.id != excludeId) {
-      if (value < previous.valueCubicMeters) {
-        return previous.valueCubicMeters;
-      }
-    }
-
-    // Also check if there's a next reading that would become invalid
+    // Only check the upper bound in edit mode; skip when the next reading
+    // starts a new segment (a reset), where the drop is expected.
     if (excludeId != null) {
       final next = await _dao.getNextReading(meterId, timestamp);
-      if (next != null && next.id != excludeId && next.valueCubicMeters < value) {
+      if (next != null &&
+          next.id != excludeId &&
+          !next.isReset &&
+          next.valueCubicMeters < value) {
         return next.valueCubicMeters;
       }
     }
