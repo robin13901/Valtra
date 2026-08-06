@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../../utils/decimal_input.dart';
 
 /// Data returned from [SmartPlugConsumptionFormDialog] when saved.
 class SmartPlugConsumptionFormData {
@@ -311,15 +312,13 @@ class _SmartPlugConsumptionFormDialogState
               ),
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-              ],
+              inputFormatters: [DecimalInputFormatter()],
               autofocus: !isEditing,
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return l10n.readingMustBePositive;
                 }
-                final parsed = double.tryParse(value);
+                final parsed = parseDecimalInput(value);
                 if (parsed == null || parsed <= 0) {
                   return l10n.readingMustBePositive;
                 }
@@ -344,7 +343,7 @@ class _SmartPlugConsumptionFormDialogState
 
   void _onSave() {
     if (_formKey.currentState!.validate()) {
-      final value = double.parse(_valueController.text.trim());
+      final value = parseDecimalInput(_valueController.text.trim())!;
 
       Navigator.of(context).pop(SmartPlugConsumptionFormData(
         month: DateTime(_selectedYear, _selectedMonth, 1),

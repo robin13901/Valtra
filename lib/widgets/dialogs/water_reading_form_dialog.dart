@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../../utils/decimal_input.dart';
 
 /// Dialog for creating or editing a water reading.
 ///
@@ -81,7 +81,7 @@ class _WaterReadingFormDialogState extends State<WaterReadingFormDialog> {
       setState(() => _validationError = null);
       return;
     }
-    final parsed = double.tryParse(text);
+    final parsed = parseDecimalInput(text);
     if (parsed == null) return;
 
     final l10n = AppLocalizations.of(context)!;
@@ -145,15 +145,13 @@ class _WaterReadingFormDialogState extends State<WaterReadingFormDialog> {
                 errorText: _validationError ?? _externalError,
               ),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-              ],
+              inputFormatters: [DecimalInputFormatter()],
               autofocus: !_isEditMode,
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return l10n.readingMustBePositive;
                 }
-                final parsed = double.tryParse(value);
+                final parsed = parseDecimalInput(value);
                 if (parsed == null || parsed < 0) {
                   return l10n.readingMustBePositive;
                 }
@@ -211,7 +209,7 @@ class _WaterReadingFormDialogState extends State<WaterReadingFormDialog> {
     setState(() => _externalError = null);
 
     if (_formKey.currentState!.validate()) {
-      final value = double.parse(_valueController.text.trim());
+      final value = parseDecimalInput(_valueController.text.trim())!;
       final data = WaterReadingFormData(
         timestamp: _selectedDateTime,
         valueCubicMeters: value,

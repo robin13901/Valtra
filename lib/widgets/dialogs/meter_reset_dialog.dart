@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/decimal_input.dart';
 
 /// Result of the [MeterResetDialog].
 class MeterResetResult {
@@ -85,7 +85,7 @@ class _MeterResetDialogState extends State<MeterResetDialog> {
       setState(() => _validationError = null);
       return;
     }
-    final parsed = double.tryParse(text);
+    final parsed = parseDecimalInput(text);
     if (parsed == null) return;
 
     final l10n = AppLocalizations.of(context)!;
@@ -124,9 +124,7 @@ class _MeterResetDialogState extends State<MeterResetDialog> {
             ),
             keyboardType:
                 const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-            ],
+            inputFormatters: [DecimalInputFormatter()],
           ),
         ],
       ),
@@ -145,7 +143,7 @@ class _MeterResetDialogState extends State<MeterResetDialog> {
 
   void _onConfirm() {
     final text = _oldFinalController.text.trim();
-    final previousMeterValue = text.isEmpty ? null : double.tryParse(text);
+    final previousMeterValue = text.isEmpty ? null : parseDecimalInput(text);
     Navigator.of(context).pop(MeterResetResult(
       confirmed: true,
       previousMeterValue: previousMeterValue,
