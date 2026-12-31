@@ -23,7 +23,9 @@ import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/electricity_reading_form_dialog.dart';
 import '../widgets/dialogs/meter_reset_dialog.dart';
+import '../widgets/charts/chart_style.dart';
 import '../widgets/liquid_glass_widgets.dart';
+import '../widgets/reading_card.dart';
 
 /// Screen displaying electricity readings with bottom navigation
 /// for switching between Analyse and Liste tabs.
@@ -75,11 +77,11 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
             ],
           ),
           Positioned(
-            bottom: 16,
-            left: 8,
-            right: 8,
+            bottom: 0,
+            left: 0,
+            right: 0,
             child: LiquidGlassBottomNav(
-              icons: const [Icons.analytics, Icons.list],
+              icons: const [Icons.insights_rounded, Icons.format_list_bulleted_rounded],
               labels: [l10n.analysis, l10n.list],
               keys: const [
                 Key('electricity_nav_analyse'),
@@ -88,6 +90,7 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
               currentIndex: _currentTab,
               onTap: (index) => setState(() => _currentTab = index),
               rightIcon: Icons.add,
+              rightLabel: l10n.addReading,
               onRightTap: () => _addReading(context),
               rightVisibleForIndices: const {1},
             ),
@@ -143,7 +146,8 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
     }
 
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
@@ -203,7 +207,8 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
     }
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       children: [
         // Month navigation
         MonthSelector(
@@ -218,7 +223,7 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
           },
           locale: locale,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // Monthly summary card with smart plug coverage
         MonthlySummaryCard(
@@ -231,64 +236,64 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
           smartPlugKwh: spKwh,
           smartPlugPercent: spPercent,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Monthly bar chart (scrollable, highlighted)
-        Text(l10n.monthlyBreakdown,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 200,
-          child: MonthlyBarChart(
-            periods: monthlyData.recentMonths,
-            primaryColor: color,
-            unit: monthlyData.unit,
-            highlightMonth: analyticsProvider.selectedMonth,
-            locale: locale,
-            showCosts: _showCosts,
-            periodCosts: _showCosts ? monthlyData.periodCosts : null,
-            costUnit: _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+        StatsCard(
+          title: l10n.monthlyBreakdown,
+          child: SizedBox(
+            height: 200,
+            child: MonthlyBarChart(
+              periods: monthlyData.recentMonths,
+              primaryColor: color,
+              unit: monthlyData.unit,
+              highlightMonth: analyticsProvider.selectedMonth,
+              locale: locale,
+              showCosts: _showCosts,
+              periodCosts: _showCosts ? monthlyData.periodCosts : null,
+              costUnit:
+                  _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Year-over-year comparison (from yearlyData)
         if (yearlyData != null &&
             (yearlyData.monthlyBreakdown.isNotEmpty ||
                 (yearlyData.previousYearBreakdown != null &&
                     yearlyData.previousYearBreakdown!.isNotEmpty))) ...[
-          Text(l10n.yearOverYear,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 250,
-            child: YearComparisonChart(
-              currentYear: yearlyData.monthlyBreakdown,
-              previousYear: yearlyData.previousYearBreakdown,
-              primaryColor: color,
-              unit: yearlyData.unit,
-              locale: locale,
-              showCosts: _showCosts,
-              currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
-              previousYearCosts:
-                  _showCosts ? yearlyData.previousYearMonthlyCosts : null,
-              costUnit:
-                  _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+          StatsCard(
+            title: l10n.yearOverYear,
+            footer: ChartLegend(items: [
+              ChartLegendItem(color: color, label: l10n.currentYear),
+              ChartLegendItem(
+                color: color.withValues(alpha: 0.45),
+                label: l10n.previousYear,
+                dashPattern: const [4, 4],
+              ),
+            ]),
+            child: SizedBox(
+              height: 220,
+              child: YearComparisonChart(
+                currentYear: yearlyData.monthlyBreakdown,
+                previousYear: yearlyData.previousYearBreakdown,
+                primaryColor: color,
+                unit: yearlyData.unit,
+                locale: locale,
+                showCosts: _showCosts,
+                currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
+                previousYearCosts:
+                    _showCosts ? yearlyData.previousYearMonthlyCosts : null,
+                costUnit:
+                    _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          ChartLegend(items: [
-            ChartLegendItem(color: color, label: l10n.currentYear),
-            ChartLegendItem(
-              color: color.withValues(alpha: 0.4),
-              label: l10n.previousYear,
-              dashPattern: const [2, 4],
-            ),
-          ]),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
-        // Yearly KPI card (independent of previous year data)
+        // Yearly KPI tiles (independent of previous year data)
         if (yearlyData != null && yearlyData.totalConsumption != null) ...[
           YearlySummaryCard(
             year: yearlyData.year,
@@ -303,7 +308,7 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
             color: color,
             locale: locale,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // All-time household chart (only if >1 household)
@@ -320,25 +325,9 @@ class _ElectricityScreenState extends State<ElectricityScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.electric_meter_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noElectricityReadings,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.electric_meter_outlined,
+      message: l10n.noElectricityReadings,
     );
   }
 
@@ -494,122 +483,27 @@ class _ReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final locale = context.watch<LocaleProvider>().localeString;
+    final deltaText = item.delta == null
+        ? null
+        : '+${ValtraNumberFormat.consumption(item.delta!, locale)} ${l10n.kWh}';
 
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.calendar_today,
-                    size: 16,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      ValtraNumberFormat.dateTime(item.timestamp, locale),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'delete') onDelete();
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.delete,
-                              color: theme.colorScheme.error,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              l10n.delete,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.electric_bolt,
-                    color: AppColors.electricityColor,
-                    size: 24,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${ValtraNumberFormat.consumption(item.value, locale)} ${l10n.kWh}',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (item.isReset) ...[
-                Text(
-                  l10n.newCounterStarted,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.ultraViolet,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (item.delta != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.consumptionSince(
-                        ValtraNumberFormat.consumption(item.delta!, locale)),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.electricityColor,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ] else if (item.delta != null)
-                Text(
-                  l10n.consumptionSince(
-                      ValtraNumberFormat.consumption(item.delta!, locale)),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.electricityColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                )
-              else
-                Text(
-                  l10n.firstReading,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return ReadingCard(
+      icon: Icons.electric_bolt,
+      color: AppColors.electricityColor,
+      valueText:
+          '${ValtraNumberFormat.consumption(item.value, locale)} ${l10n.kWh}',
+      dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+      deltaText: deltaText,
+      note: item.isReset
+          ? l10n.newCounterStarted
+          : item.delta == null
+              ? l10n.firstReading
+              : null,
+      noteColor: item.isReset ? Theme.of(context).colorScheme.primary : null,
+      noteItalic: !item.isReset && item.delta == null,
+      onTap: onTap,
+      onDelete: onDelete,
     );
   }
 }
@@ -626,90 +520,23 @@ class _InterpolatedReadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final locale = context.watch<LocaleProvider>().localeString;
+    String? note;
+    if (item.delta != null) {
+      final previousMonth =
+          DateTime(item.timestamp.year, item.timestamp.month - 1, 1);
+      final monthName = DateFormat.yMMMM(locale).format(previousMonth);
+      note =
+          '+${ValtraNumberFormat.consumption(item.delta!, locale)} $unit im $monthName';
+    }
 
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.zero,
-      color: AppColors.ultraViolet.withValues(alpha: 0.10),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.calendar_today,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ValtraNumberFormat.dateTime(item.timestamp, locale),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.ultraViolet.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    l10n.interpolated,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ultraViolet,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Divider(),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.electric_bolt,
-                  color: AppColors.ultraViolet.withValues(alpha: 0.6),
-                  size: 24,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${ValtraNumberFormat.consumption(item.value, locale)} $unit',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-            if (item.delta != null) ...[
-              const SizedBox(height: 8),
-              Builder(builder: (context) {
-                final prevMonth = DateTime(
-                    item.timestamp.year, item.timestamp.month - 1, 1);
-                final monthName = DateFormat.yMMMM(locale).format(prevMonth);
-                return Text(
-                  '+${ValtraNumberFormat.consumption(item.delta!, locale)} $unit im $monthName',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.ultraViolet.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
-                  ),
-                );
-              }),
-            ],
-          ],
-        ),
-      ),
+    return ReadingCard(
+      icon: Icons.electric_bolt,
+      color: AppColors.electricityColor,
+      valueText: '${ValtraNumberFormat.consumption(item.value, locale)} $unit',
+      dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+      note: note,
+      isInterpolated: true,
     );
   }
 }

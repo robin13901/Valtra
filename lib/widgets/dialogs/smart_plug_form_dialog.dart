@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a smart plug.
 ///
@@ -26,7 +27,7 @@ class SmartPlugFormDialog extends StatefulWidget {
     required List<Room> rooms,
     int? initialRoomId,
   }) {
-    return showDialog<SmartPlugFormData>(
+    return showEntrySheet<SmartPlugFormData>(
       context: context,
       builder: (context) => SmartPlugFormDialog(
         plug: plug,
@@ -65,9 +66,19 @@ class _SmartPlugFormDialogState extends State<SmartPlugFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editSmartPlug : l10n.addSmartPlug),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -112,16 +123,6 @@ class _SmartPlugFormDialogState extends State<SmartPlugFormDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

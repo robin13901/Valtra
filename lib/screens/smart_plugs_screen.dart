@@ -41,7 +41,9 @@ class _SmartPlugsScreenState extends State<SmartPlugsScreen> {
       analyticsProvider.setSelectedMeterType(MeterType.electricity);
       analyticsProvider.setSelectedMonth(previousMonth);
       analyticsProvider.setSelectedYear(previousMonth.year);
-      context.read<SmartPlugAnalyticsProvider>().setSelectedMonth(previousMonth);
+      context.read<SmartPlugAnalyticsProvider>().setSelectedMonth(
+        previousMonth,
+      );
     });
   }
 
@@ -54,17 +56,17 @@ class _SmartPlugsScreenState extends State<SmartPlugsScreen> {
         children: [
           IndexedStack(
             index: _currentTab,
-            children: [
-              _buildAnalyseTab(context),
-              _buildListeTab(context),
-            ],
+            children: [_buildAnalyseTab(context), _buildListeTab(context)],
           ),
           Positioned(
-            bottom: 16,
-            left: 8,
-            right: 8,
+            bottom: 0,
+            left: 0,
+            right: 0,
             child: LiquidGlassBottomNav(
-              icons: const [Icons.analytics, Icons.list],
+              icons: const [
+                Icons.insights_rounded,
+                Icons.format_list_bulleted_rounded,
+              ],
               labels: [l10n.analysis, l10n.list],
               keys: const [
                 Key('smart_plugs_nav_analyse'),
@@ -73,6 +75,7 @@ class _SmartPlugsScreenState extends State<SmartPlugsScreen> {
               currentIndex: _currentTab,
               onTap: (index) => setState(() => _currentTab = index),
               rightIcon: Icons.add,
+              rightLabel: l10n.addSmartPlug,
               onRightTap: () => _addSmartPlug(context),
               rightVisibleForIndices: const {1},
             ),
@@ -107,7 +110,12 @@ class _SmartPlugsScreenState extends State<SmartPlugsScreen> {
     }
 
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        liquidGlassAppBarHeight(context) + 12,
+        16,
+        kBottomNavClearance,
+      ),
       itemCount: plugs.length,
       itemBuilder: (context, index) {
         return _SmartPlugExpandableCard(plugWithRoom: plugs[index]);
@@ -116,32 +124,14 @@ class _SmartPlugsScreenState extends State<SmartPlugsScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.power_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noSmartPlugs,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.power_outlined,
+      message: l10n.noSmartPlugs,
     );
   }
 
   void _navigateToRooms(BuildContext context) {
-    Navigator.of(context).push(
-      noAnimRoute(const RoomsScreen()),
-    );
+    Navigator.of(context).push(noAnimRoute(const RoomsScreen()));
   }
 
   Future<void> _addSmartPlug(BuildContext context) async {
@@ -201,8 +191,9 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
 
   Future<void> _loadLatestConsumption() async {
     final provider = context.read<SmartPlugProvider>();
-    final consumption = await provider
-        .getLatestConsumptionForPlug(widget.plugWithRoom.plug.id);
+    final consumption = await provider.getLatestConsumptionForPlug(
+      widget.plugWithRoom.plug.id,
+    );
     if (mounted) {
       setState(() => _latestConsumption = consumption);
     }
@@ -215,25 +206,21 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
     final locale = context.watch<LocaleProvider>().localeString;
 
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 16),
       padding: EdgeInsets.zero,
       child: Column(
         children: [
           // Card header (always visible)
           InkWell(
             onTap: () => setState(() => _isExpanded = !_isExpanded),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(12)),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.power,
-                    color: AppColors.electricityColor,
-                    size: 24,
+                  const CategoryIconBadge(
+                    icon: Icons.power,
+                    color: AppColors.smartPlugColor,
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,25 +228,31 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
                         Text(
                           widget.plugWithRoom.plug.name,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           widget.plugWithRoom.roomName,
-                          style: theme.textTheme.bodyMedium,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         if (_latestConsumption != null) ...[
                           const SizedBox(height: 4),
                           Text(
                             l10n.lastEntry(
                               ValtraNumberFormat.consumption(
-                                  _latestConsumption!.valueKwh, locale),
-                              DateFormat.yMMM(locale)
-                                  .format(_latestConsumption!.month),
+                                _latestConsumption!.valueKwh,
+                                locale,
+                              ),
+                              DateFormat.yMMM(
+                                locale,
+                              ).format(_latestConsumption!.month),
                             ),
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.electricityColor,
+                              color: AppColors.smartPlugColor,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -271,6 +264,11 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                   PopupMenuButton<String>(
+                    icon: Icon(
+                      Icons.more_vert,
+                      size: 20,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                     onSelected: (value) {
                       if (value == 'edit') {
                         _editSmartPlug(context);
@@ -301,8 +299,7 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
                             const SizedBox(width: 8),
                             Text(
                               l10n.delete,
-                              style:
-                                  TextStyle(color: theme.colorScheme.error),
+                              style: TextStyle(color: theme.colorScheme.error),
                             ),
                           ],
                         ),
@@ -315,7 +312,7 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
           ),
           // Expanded consumption section
           if (_isExpanded) ...[
-            const Divider(height: 1),
+            const Divider(indent: 16, endIndent: 16),
             _buildConsumptionSection(context, l10n, locale),
           ],
         ],
@@ -387,9 +384,10 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
               itemBuilder: (context, index) {
                 final item = consumptions[index];
                 return ListTile(
-                  leading: const Icon(
-                    Icons.electric_bolt,
-                    color: AppColors.electricityColor,
+                  leading: const CategoryIconBadge(
+                    icon: Icons.electric_bolt,
+                    color: AppColors.smartPlugColor,
+                    size: 32,
                   ),
                   title: Text(item.intervalLabel),
                   trailing: Row(
@@ -397,9 +395,16 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
                     children: [
                       Text(
                         '${ValtraNumberFormat.consumption(item.consumption.valueKwh, locale)} ${l10n.kWh}',
-                        style: theme.textTheme.bodyMedium,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       PopupMenuButton<String>(
+                        icon: Icon(
+                          Icons.more_vert,
+                          size: 20,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                         onSelected: (value) {
                           if (value == 'edit') {
                             _editConsumption(context, item.consumption);
@@ -431,7 +436,8 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
                                 Text(
                                   l10n.delete,
                                   style: TextStyle(
-                                      color: theme.colorScheme.error),
+                                    color: theme.colorScheme.error,
+                                  ),
                                 ),
                               ],
                             ),
@@ -456,40 +462,56 @@ class _SmartPlugExpandableCardState extends State<_SmartPlugExpandableCard> {
       context,
       onCheckDuplicate: (month) async {
         final existing = await provider.getConsumptionForMonth(
-            widget.plugWithRoom.plug.id, month);
+          widget.plugWithRoom.plug.id,
+          month,
+        );
         return existing != null;
       },
     );
     if (result == null) return;
     await provider.addConsumption(
-        widget.plugWithRoom.plug.id, result.month, result.valueKwh);
+      widget.plugWithRoom.plug.id,
+      result.month,
+      result.valueKwh,
+    );
     if (mounted) _loadLatestConsumption();
   }
 
   Future<void> _editConsumption(
-      BuildContext context, SmartPlugConsumption consumption) async {
+    BuildContext context,
+    SmartPlugConsumption consumption,
+  ) async {
     final provider = context.read<SmartPlugProvider>();
     final result = await SmartPlugConsumptionFormDialog.show(
       context,
       consumption: consumption,
       onCheckDuplicate: (month) async {
         final existing = await provider.getConsumptionForMonth(
-            widget.plugWithRoom.plug.id, month);
+          widget.plugWithRoom.plug.id,
+          month,
+        );
         return existing != null && existing.id != consumption.id;
       },
     );
     if (result == null || !context.mounted) return;
     await provider.updateConsumption(
-        consumption.id, result.month, result.valueKwh);
+      consumption.id,
+      result.month,
+      result.valueKwh,
+    );
     if (mounted) _loadLatestConsumption();
   }
 
   Future<void> _deleteConsumption(
-      BuildContext context, SmartPlugConsumption consumption) async {
+    BuildContext context,
+    SmartPlugConsumption consumption,
+  ) async {
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<SmartPlugProvider>();
-    final confirmed =
-        await ConfirmDeleteDialog.show(context, itemLabel: l10n.consumption);
+    final confirmed = await ConfirmDeleteDialog.show(
+      context,
+      itemLabel: l10n.consumption,
+    );
     if (confirmed && context.mounted) {
       await provider.deleteConsumption(consumption.id);
       if (mounted) _loadLatestConsumption();

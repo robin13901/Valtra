@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
 import '../../utils/decimal_input.dart';
+import '../entry_sheet.dart';
 
 /// Data returned from [SmartPlugConsumptionFormDialog] when saved.
 class SmartPlugConsumptionFormData {
@@ -41,7 +42,7 @@ class SmartPlugConsumptionFormDialog extends StatefulWidget {
     SmartPlugConsumption? consumption,
     DuplicateMonthChecker? onCheckDuplicate,
   }) {
-    return showDialog<SmartPlugConsumptionFormData>(
+    return showEntrySheet<SmartPlugConsumptionFormData>(
       context: context,
       builder: (context) => SmartPlugConsumptionFormDialog(
         consumption: consumption,
@@ -130,15 +131,15 @@ class _SmartPlugConsumptionFormDialogState
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final dialogBg =
-        theme.dialogTheme.backgroundColor ?? colorScheme.surface;
+    // The wheel sits on the sheet surface; fades blend into that colour.
+    final dialogBg = colorScheme.surface;
 
     return Container(
       height: _kWheelHeight,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.3),
+          color: colorScheme.onSurface.withValues(alpha: 0.08),
         ),
         color: colorScheme.surface,
       ),
@@ -243,9 +244,19 @@ class _SmartPlugConsumptionFormDialogState
     final locale = Localizations.localeOf(context).languageCode;
     final yearCount = DateTime.now().year - _startYear + 2;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editConsumption : l10n.addConsumption),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -328,16 +339,6 @@ class _SmartPlugConsumptionFormDialogState
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

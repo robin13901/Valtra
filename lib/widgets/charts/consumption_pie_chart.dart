@@ -1,18 +1,19 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../../services/analytics/analytics_models.dart';
 import '../../services/number_format_service.dart';
+import 'chart_style.dart';
 
-/// Reusable pie chart for consumption breakdown.
-///
-/// Follows the same stateless-widget-with-data-input pattern
-/// as ConsumptionLineChart and MonthlyBarChart.
+/// Donut chart for a consumption breakdown: thin ring with small gaps,
+/// percentage labels on slices that are large enough to hold them.
 class ConsumptionPieChart extends StatelessWidget {
   final List<PieSliceData> slices;
   final String unit;
   final String locale;
+
+  /// Slices below this share (in %) get no label.
+  static const double minimumLabelledPercentage = 6;
 
   const ConsumptionPieChart({
     super.key,
@@ -23,26 +24,29 @@ class ConsumptionPieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (slices.isEmpty) {
-      return Center(child: Text(AppLocalizations.of(context)!.noData));
-    }
+    final style = ChartStyle.of(context);
+    if (slices.isEmpty) return style.emptyPlaceholder();
+    final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        );
     return PieChart(
       PieChartData(
-        sections: slices
-            .map((s) => PieChartSectionData(
-                  value: s.value,
-                  color: s.color,
-                  title: '${ValtraNumberFormat.consumption(s.percentage, locale)}%',
-                  radius: 80,
-                  titleStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.surface,
-                  ),
-                ))
-            .toList(),
-        centerSpaceRadius: 40,
-        sectionsSpace: 2,
+        sections: [
+          for (final slice in slices)
+            PieChartSectionData(
+              value: slice.value,
+              color: slice.color,
+              title:
+                  '${ValtraNumberFormat.consumption(slice.percentage, locale)}%',
+              showTitle: slice.percentage >= minimumLabelledPercentage,
+              radius: 36,
+              titleStyle: labelStyle,
+              titlePositionPercentageOffset: 0.5,
+            ),
+        ],
+        centerSpaceRadius: 56,
+        sectionsSpace: 3,
         startDegreeOffset: -90,
       ),
     );

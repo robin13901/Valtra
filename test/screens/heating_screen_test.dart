@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valtra/widgets/dialogs/heating_reading_form_dialog.dart';
 import 'package:valtra/app_theme.dart';
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/database/daos/cost_config_dao.dart';
@@ -278,7 +279,7 @@ void main() {
               await tester.tap(find.text('Add Reading'));
               await tester.pumpAndSettle();
 
-              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(find.byType(HeatingReadingFormDialog), findsOneWidget);
 
               await tester.pumpWidget(Container());
             }));

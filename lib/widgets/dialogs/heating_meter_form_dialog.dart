@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a heating meter.
 ///
@@ -23,7 +24,7 @@ class HeatingMeterFormDialog extends StatefulWidget {
     HeatingMeter? meter,
     required List<Room> rooms,
   }) {
-    return showDialog<HeatingMeterFormData>(
+    return showEntrySheet<HeatingMeterFormData>(
       context: context,
       builder: (context) => HeatingMeterFormDialog(
         meter: meter,
@@ -54,10 +55,20 @@ class _HeatingMeterFormDialogState extends State<HeatingMeterFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title:
           Text(isEditing ? l10n.editHeatingMeter : l10n.addHeatingMeter),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: SingleChildScrollView(
           child: Column(
@@ -90,16 +101,6 @@ class _HeatingMeterFormDialogState extends State<HeatingMeterFormDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

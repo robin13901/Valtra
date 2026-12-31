@@ -904,7 +904,7 @@ void main() {
         final data = _extractChartData(tester);
         final previousLine = data.lineBarsData[1];
         expect(previousLine.dashArray, isNotNull);
-        expect(previousLine.dashArray, [2, 4]);
+        expect(previousLine.dashArray, [4, 4]);
       });
 
       testWidgets('current year line is NOT dashed (solid)', (tester) async {
@@ -933,7 +933,7 @@ void main() {
     // ---------------------------------------------------------------
 
     group('axis style (AXIS-01/02)', () {
-      testWidgets('has no left border (AXIS-01)', (tester) async {
+      testWidgets('has no border at all', (tester) async {
         final currentYear = [
           _period(DateTime(2026, 1, 1), 100),
           _period(DateTime(2026, 2, 1), 120),
@@ -949,11 +949,10 @@ void main() {
         await tester.pumpAndSettle();
 
         final data = _extractChartData(tester);
-        expect(data.borderData.border.left, BorderSide.none);
-        expect(data.borderData.border.bottom, isNot(BorderSide.none));
+        expect(data.borderData.show, isFalse);
       });
 
-      testWidgets('grid lines are dashed horizontal only', (tester) async {
+      testWidgets('grid lines are solid horizontal hairlines only', (tester) async {
         final currentYear = [
           _period(DateTime(2026, 1, 1), 100),
         ];
@@ -972,7 +971,7 @@ void main() {
         expect(data.gridData.drawVerticalLine, isFalse);
 
         final line = data.gridData.getDrawingHorizontalLine(50);
-        expect(line.dashArray, [4, 4]);
+        expect(line.dashArray, isNull);
       });
     });
   });

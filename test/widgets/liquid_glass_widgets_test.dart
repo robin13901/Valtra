@@ -1,305 +1,165 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valtra/app_theme.dart';
-import 'package:valtra/l10n/app_localizations.dart';
-import 'package:valtra/providers/locale_provider.dart';
-import 'package:valtra/providers/theme_provider.dart';
 import 'package:valtra/widgets/liquid_glass_widgets.dart';
 
-import '../helpers/test_locale_provider.dart';
+import '../helpers/test_utils.dart';
 
 void main() {
-  late ThemeProvider themeProvider;
-  late MockLocaleProvider localeProvider;
+  group('GlassPill', () {
+    testWidgets('renders child inside a blurred, tinted, bordered pill',
+        (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const GlassPill(child: Text('Pill')),
+      ));
 
-  setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    themeProvider = ThemeProvider();
-    await themeProvider.init();
-    localeProvider = MockLocaleProvider();
+      expect(find.text('Pill'), findsOneWidget);
+      final backdrop =
+          tester.widget<BackdropFilter>(find.byType(BackdropFilter));
+      expect(
+        backdrop.filter,
+        ImageFilter.blur(
+          sigmaX: GlassTokens.frostedBlurSigma,
+          sigmaY: GlassTokens.frostedBlurSigma,
+        ),
+      );
+      final tinted = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.color != null);
+      expect(tinted.color, GlassTokens.lightFrostedTint);
+      expect(tinted.border, isNotNull);
+    });
+
+    testWidgets('uses the dark frosted tint in dark mode', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const GlassPill(child: Text('Dark')),
+        brightness: Brightness.dark,
+      ));
+
+      final tinted = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.color != null);
+      expect(tinted.color, GlassTokens.darkFrostedTint);
+    });
   });
 
-  Widget buildApp({required Widget child, Locale locale = const Locale('en')}) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
-        ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
-      ],
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: locale,
-        theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
-        home: Scaffold(body: child),
-      ),
-    );
-  }
-
-  group('GlassCard', () {
-    testWidgets('renders child with default padding', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: const GlassCard(child: Text('Hello')),
+  group('GlassCircle / GlassActionButton', () {
+    testWidgets('GlassCircle has the requested size', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const Center(child: GlassCircle(size: 50, child: Icon(Icons.add))),
       ));
-      await tester.pumpAndSettle();
 
-      expect(find.text('Hello'), findsOneWidget);
+      expect(tester.getSize(find.byType(GlassCircle)), const Size(50, 50));
+      expect(find.byIcon(Icons.add), findsOneWidget);
     });
 
-    testWidgets('renders with custom padding and margin', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: GlassCard(
-          padding: const EdgeInsets.all(32),
-          margin: const EdgeInsets.all(16),
-          child: const Text('Custom'),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Custom'), findsOneWidget);
-    });
-
-    testWidgets('renders with custom color', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: GlassCard(
-          color: Colors.red.withValues(alpha: 0.5),
-          child: const Text('Colored'),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Colored'), findsOneWidget);
-    });
-
-    testWidgets('renders in dark mode', (tester) async {
-      await themeProvider.setThemeMode(ThemeMode.dark);
-
-      await tester.pumpWidget(MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
-          ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.dark,
-          home: const Scaffold(
-            body: GlassCard(child: Text('Dark')),
+    testWidgets('GlassActionButton fires onTap and exposes its label',
+        (tester) async {
+      var tapCount = 0;
+      await tester.pumpWidget(buildThemedTestApp(
+        Center(
+          child: GlassActionButton(
+            icon: Icons.add,
+            label: 'Add',
+            onTap: () => tapCount++,
           ),
         ),
       ));
-      await tester.pumpAndSettle();
 
-      expect(find.text('Dark'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.add));
+      expect(tapCount, 1);
+      expect(
+        tester.getSize(find.byType(GlassCircle)),
+        const Size(kGlassActionButtonSize, kGlassActionButtonSize),
+      );
+      expect(find.byTooltip('Add'), findsOneWidget);
+    });
+
+    testWidgets('buildCircleButton renders a glass action button',
+        (tester) async {
+      var pressed = false;
+      await tester.pumpWidget(buildThemedTestApp(
+        Builder(
+          builder: (context) => Center(
+            child: buildCircleButton(
+              context: context,
+              icon: Icons.settings,
+              onPressed: () => pressed = true,
+              size: 48,
+            ),
+          ),
+        ),
+      ));
+
+      expect(find.byType(GlassActionButton), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.settings));
+      expect(pressed, isTrue);
     });
   });
 
   group('buildLiquidGlassAppBar', () {
-    testWidgets('renders title', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => Scaffold(
-            body: Stack(
-              children: [
-                buildLiquidGlassAppBar(
-                  context,
-                  title: 'Test Title',
-                  showBackButton: false,
-                ),
-              ],
-            ),
+    Widget buildBar({
+      String title = 'Title',
+      String? subtitle,
+      bool showBackButton = true,
+      List<Widget>? actions,
+      Brightness brightness = Brightness.light,
+    }) {
+      return buildThemedTestApp(
+        Builder(
+          builder: (context) => Stack(
+            children: [
+              buildLiquidGlassAppBar(
+                context,
+                title: title,
+                subtitle: subtitle,
+                showBackButton: showBackButton,
+                actions: actions,
+              ),
+            ],
           ),
         ),
-      ));
-      await tester.pumpAndSettle();
+        brightness: brightness,
+      );
+    }
 
-      expect(find.text('Test Title'), findsOneWidget);
-    });
+    testWidgets('renders title on a frosted background', (tester) async {
+      await tester.pumpWidget(buildBar());
 
-    testWidgets('renders with actions', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => Scaffold(
-            body: Stack(
-              children: [
-                buildLiquidGlassAppBar(
-                  context,
-                  title: 'Actions',
-                  showBackButton: false,
-                  actions: [
-                    IconButton(
-                      icon: const Icon(Icons.search),
-                      onPressed: () {},
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(Icons.search), findsOneWidget);
-    });
-
-    testWidgets('renders with back button', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => Scaffold(
-            body: Stack(
-              children: [
-                buildLiquidGlassAppBar(
-                  context,
-                  title: 'Back',
-                  showBackButton: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
+      expect(find.text('Title'), findsOneWidget);
+      expect(find.byType(FrostedAppBarBackground), findsOneWidget);
       expect(find.byType(BackButton), findsOneWidget);
     });
-  });
 
-  group('buildCircleButton', () {
-    testWidgets('renders circle button with icon', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => buildCircleButton(
-            context: context,
-            icon: Icons.refresh,
-            onPressed: () {},
-          ),
-        ),
+    testWidgets('renders subtitle, actions and no back button',
+        (tester) async {
+      await tester.pumpWidget(buildBar(
+        subtitle: 'Sub',
+        showBackButton: false,
+        actions: [IconButton(icon: const Icon(Icons.euro), onPressed: () {})],
+        brightness: Brightness.dark,
       ));
-      await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.refresh), findsOneWidget);
+      expect(find.text('Sub'), findsOneWidget);
+      expect(find.byIcon(Icons.euro), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
     });
 
-    testWidgets('onPressed callback fires', (tester) async {
-      bool pressed = false;
+    testWidgets('liquidGlassAppBarHeight is status bar + toolbar',
+        (tester) async {
+      late double height;
+      await tester.pumpWidget(buildThemedTestApp(Builder(builder: (context) {
+        height = liquidGlassAppBarHeight(context);
+        return const SizedBox();
+      })));
 
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => buildCircleButton(
-            context: context,
-            icon: Icons.refresh,
-            onPressed: () => pressed = true,
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byIcon(Icons.refresh));
-      expect(pressed, true);
-    });
-  });
-
-  group('liquidGlassSettings', () {
-    testWidgets('returns LiquidGlassSettings from context', (tester) async {
-      late LiquidGlassSettings result;
-
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) {
-            result = liquidGlassSettings(context);
-            return const SizedBox.shrink();
-          },
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(result, isA<LiquidGlassSettings>());
-      expect(result.thickness, 30);
-      expect(result.blur, 1.4);
-    });
-
-    testWidgets('returns dark glass color in dark mode', (tester) async {
-      late LiquidGlassSettings result;
-
-      await tester.pumpWidget(MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
-          ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.dark,
-          home: Scaffold(
-            body: Builder(
-              builder: (context) {
-                result = liquidGlassSettings(context);
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(result.glassColor, const Color(0x33000000));
-    });
-  });
-
-  group('buildLiquidCircleButton', () {
-    testWidgets('renders circle button with child', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => buildLiquidCircleButton(
-            child: const Icon(Icons.star),
-            size: 64,
-            settings: liquidGlassSettings(context),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(Icons.star), findsOneWidget);
-    });
-
-    testWidgets('fires onTap callback when tapped', (tester) async {
-      bool tapped = false;
-
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => buildLiquidCircleButton(
-            child: const Icon(Icons.star),
-            size: 64,
-            settings: liquidGlassSettings(context),
-            onTap: () => tapped = true,
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byIcon(Icons.star));
-      expect(tapped, true);
-    });
-
-    testWidgets('renders without onTap (no GestureDetector)', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: Builder(
-          builder: (context) => buildLiquidCircleButton(
-            child: const Icon(Icons.lock),
-            size: 64,
-            settings: liquidGlassSettings(context),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(Icons.lock), findsOneWidget);
-      // No GestureDetector wrapping (onTap is null)
-      expect(find.byType(GestureDetector), findsNothing);
+      expect(height, kToolbarHeight);
     });
   });
 
@@ -309,236 +169,167 @@ void main() {
       ValueChanged<int>? onTap,
       VoidCallback? onRightTap,
       Set<int>? rightVisibleForIndices,
-      IconData rightIcon = Icons.more_horiz,
+      Brightness brightness = Brightness.light,
     }) {
-      return LiquidGlassBottomNav(
-        icons: const [Icons.home, Icons.bolt, Icons.water_drop],
-        labels: const ['Home', 'Power', 'Water'],
-        keys: const [
-          ValueKey('tab0'),
-          ValueKey('tab1'),
-          ValueKey('tab2'),
-        ],
-        currentIndex: currentIndex,
-        onTap: onTap ?? (_) {},
-        onRightTap: onRightTap,
-        rightVisibleForIndices: rightVisibleForIndices,
-        rightIcon: rightIcon,
+      return buildThemedTestApp(
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: LiquidGlassBottomNav(
+            icons: const [Icons.insights_rounded, Icons.list],
+            labels: const ['Analysis', 'List'],
+            keys: const [Key('nav_0'), Key('nav_1')],
+            currentIndex: currentIndex,
+            onTap: onTap ?? (_) {},
+            rightIcon: Icons.add,
+            rightLabel: 'Add',
+            onRightTap: onRightTap,
+            rightVisibleForIndices: rightVisibleForIndices,
+          ),
+        ),
+        brightness: brightness,
       );
     }
 
-    testWidgets('renders icons and labels', (tester) async {
-      await tester.pumpWidget(buildApp(child: buildNav()));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(Icons.home), findsOneWidget);
-      expect(find.byIcon(Icons.bolt), findsOneWidget);
-      expect(find.byIcon(Icons.water_drop), findsOneWidget);
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Power'), findsOneWidget);
-      expect(find.text('Water'), findsOneWidget);
-    });
-
-    testWidgets('onTap fires for tab items', (tester) async {
-      int tapped = -1;
-
-      await tester.pumpWidget(buildApp(
-        child: buildNav(onTap: (i) => tapped = i),
-      ));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('tab1')));
-      expect(tapped, 1);
-    });
-
-    testWidgets('right button visible when currentIndex in rightVisibleForIndices',
+    testWidgets('renders icons and labels, selected tab in accent colour',
         (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 0,
-          rightVisibleForIndices: {0, 2},
-          rightIcon: Icons.add,
-        ),
-      ));
-      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildNav());
 
-      expect(find.byKey(const Key('right_fab')), findsOneWidget);
+      expect(find.text('Analysis'), findsOneWidget);
+      expect(find.text('List'), findsOneWidget);
+      final selectedIcon =
+          tester.widget<Icon>(find.byIcon(Icons.insights_rounded));
+      expect(selectedIcon.color, AppColors.accent);
+      final unselectedIcon = tester.widget<Icon>(find.byIcon(Icons.list));
+      expect(unselectedIcon.color, isNot(AppColors.accent));
     });
 
-    testWidgets(
-        'right button hidden when currentIndex not in rightVisibleForIndices',
-        (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 1,
-          rightVisibleForIndices: {0, 2},
-          rightIcon: Icons.add,
-        ),
-      ));
-      await tester.pumpAndSettle();
+    testWidgets('tapping a tab reports its index', (tester) async {
+      int? tappedIndex;
+      await tester.pumpWidget(buildNav(onTap: (index) => tappedIndex = index));
 
-      // right_fab key is absent when not in visible indices
+      await tester.tap(find.byKey(const Key('nav_1')));
+      expect(tappedIndex, 1);
+    });
+
+    testWidgets('right button visible only for listed indices',
+        (tester) async {
+      await tester.pumpWidget(buildNav(rightVisibleForIndices: const {1}));
       expect(find.byKey(const Key('right_fab')), findsNothing);
+
+      await tester.pumpWidget(
+          buildNav(currentIndex: 1, rightVisibleForIndices: const {1}));
+      expect(find.byKey(const Key('right_fab')), findsOneWidget);
     });
 
-    testWidgets('right button always visible when rightVisibleForIndices is null',
+    testWidgets('right button always visible without index set and fires',
         (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 2,
-          rightVisibleForIndices: null,
-          rightIcon: Icons.menu,
-        ),
+      var rightTaps = 0;
+      await tester.pumpWidget(buildNav(
+        onRightTap: () => rightTaps++,
+        brightness: Brightness.dark,
       ));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('right_fab')), findsOneWidget);
-    });
-
-    testWidgets('inline FAB is rendered inside the nav pill', (tester) async {
-      // The FAB (right_fab) and labels should coexist in the same widget tree
-      // since FAB is now inline in the pill.
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 0,
-          rightVisibleForIndices: {0},
-          rightIcon: Icons.add,
-          onRightTap: () {},
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('right_fab')), findsOneWidget);
-      // Nav labels must also be present (they share the same pill container)
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Power'), findsOneWidget);
-    });
-
-    testWidgets('inline FAB tap fires callback', (tester) async {
-      bool tapped = false;
-
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 0,
-          rightVisibleForIndices: {0},
-          rightIcon: Icons.add,
-          onRightTap: () => tapped = true,
-        ),
-      ));
-      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('right_fab')));
-      expect(tapped, true);
+      expect(rightTaps, 1);
+    });
+  });
+
+  group('GlassCard', () {
+    testWidgets('renders child on a Material with default fill',
+        (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const GlassCard(child: Text('Hello')),
+      ));
+
+      expect(find.text('Hello'), findsOneWidget);
+      final material = tester.widget<Material>(find
+          .ancestor(of: find.text('Hello'), matching: find.byType(Material))
+          .first);
+      expect(material.borderRadius, BorderRadius.circular(20));
+      expect(material.color, isNotNull);
     });
 
-    testWidgets('FAB hidden when index not in rightVisibleForIndices',
-        (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: buildNav(
-          currentIndex: 0,
-          rightVisibleForIndices: {1},
-          rightIcon: Icons.add,
+    testWidgets('honours custom colour, padding and margin', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const GlassCard(
+          color: Colors.red,
+          padding: EdgeInsets.all(32),
+          margin: EdgeInsets.all(16),
+          child: Text('Custom'),
         ),
       ));
-      await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('right_fab')), findsNothing);
-      // But tab labels still visible
-      expect(find.text('Home'), findsOneWidget);
+      final material = tester.widget<Material>(find
+          .ancestor(of: find.text('Custom'), matching: find.byType(Material))
+          .first);
+      expect(material.color, Colors.red);
     });
 
-    testWidgets('no dot indicator (AnimatedContainer with circle) in nav',
+    testWidgets('ListTile inside renders without decoration assertion',
         (tester) async {
-      // The _buildNavColumn must not render any BoxShape.circle AnimatedContainer
-      // as a dot below the icon. We verify by checking there is no such container
-      // with a tiny fixed height that would indicate a dot indicator.
-      await tester.pumpWidget(buildApp(
-        child: buildNav(currentIndex: 0),
+      await tester.pumpWidget(buildThemedTestApp(
+        GlassCard(child: ListTile(title: const Text('Tile'), onTap: () {})),
       ));
-      await tester.pumpAndSettle();
 
-      // Find all AnimatedContainer widgets. None should have BoxDecoration with
-      // BoxShape.circle AND a height consistent with a dot (<=8).
-      final animatedContainers =
-          tester.widgetList<AnimatedContainer>(find.byType(AnimatedContainer));
-      for (final container in animatedContainers) {
-        final decoration = container.decoration;
-        if (decoration is BoxDecoration && decoration.shape == BoxShape.circle) {
-          // This is a circle-shaped AnimatedContainer -- ensure it's not a tiny dot
-          // by checking constraints. The only circle should be the inline FAB (48px).
-          final constraints = container.constraints;
-          expect(
-            constraints?.maxHeight ?? double.infinity,
-            greaterThan(8.0),
-            reason: 'Found a tiny circle AnimatedContainer which may be a dot',
-          );
-        }
-      }
+      await tester.tap(find.text('Tile'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+  });
 
-      // Tab labels still render without any dot
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Power'), findsOneWidget);
-      expect(find.text('Water'), findsOneWidget);
+  group('small building blocks', () {
+    testWidgets('SectionHeader renders uppercase accent text', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(const SectionHeader('Data')));
+
+      final text = tester.widget<Text>(find.text('DATA'));
+      expect(text.style?.color, AppColors.accent);
     });
 
-    testWidgets('labels shown for all tabs', (tester) async {
-      await tester.pumpWidget(buildApp(
-        child: buildNav(),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Power'), findsOneWidget);
-      expect(find.text('Water'), findsOneWidget);
-    });
-
-    testWidgets('renders in dark mode', (tester) async {
-      await tester.pumpWidget(MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
-          ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.dark,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: buildNav()),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Power'), findsOneWidget);
-    });
-
-    testWidgets('inline FAB renders in dark mode with correct tint',
+    testWidgets('CategoryIconBadge tints icon and background',
         (tester) async {
-      await tester.pumpWidget(MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
-          ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.dark,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: buildNav(
-              currentIndex: 0,
-              rightVisibleForIndices: {0},
-              rightIcon: Icons.add,
-            ),
-          ),
-        ),
+      await tester.pumpWidget(buildThemedTestApp(
+        const CategoryIconBadge(icon: Icons.water_drop, color: Colors.blue),
       ));
-      await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('right_fab')), findsOneWidget);
-      expect(find.byIcon(Icons.add), findsOneWidget);
+      expect(tester.widget<Icon>(find.byIcon(Icons.water_drop)).color,
+          Colors.blue);
+    });
+
+    testWidgets('EmptyListHint shows icon and message', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const EmptyListHint(icon: Icons.inbox, message: 'Nothing here'),
+      ));
+
+      expect(find.byIcon(Icons.inbox), findsOneWidget);
+      expect(find.text('Nothing here'), findsOneWidget);
+    });
+
+    testWidgets('StatusChip shows label in colour', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(
+        const StatusChip(label: 'Interpolated', color: Colors.green),
+      ));
+
+      expect(
+          tester.widget<Text>(find.text('Interpolated')).style?.color,
+          Colors.green);
+    });
+  });
+
+  group('noAnimRoute', () {
+    testWidgets('pushes the page with a short fade', (tester) async {
+      await tester.pumpWidget(buildThemedTestApp(Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context)
+              .push(noAnimRoute<void>(const Text('Next page'))),
+          child: const Text('Go'),
+        ),
+      )));
+
+      await tester.tap(find.text('Go'));
+      await tester.pump();
+      expect(find.byType(FadeTransition), findsWidgets);
+      await tester.pumpAndSettle();
+      expect(find.text('Next page'), findsOneWidget);
     });
   });
 }

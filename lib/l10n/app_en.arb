@@ -49,7 +49,9 @@
   "consumptionSince": "+{value} kWh since previous",
   "@consumptionSince": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "firstReading": "First reading",
@@ -57,7 +59,9 @@
   "readingMustBeGreaterOrEqual": "Value must be >= {previousValue} kWh",
   "@readingMustBeGreaterOrEqual": {
     "placeholders": {
-      "previousValue": {"type": "String"}
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "dateAndTime": "Date & Time",
@@ -75,7 +79,9 @@
   "roomHasSmartPlugs": "This room has {count} smart plug(s). They will also be deleted.",
   "@roomHasSmartPlugs": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "smartPlugs": "Smart Plugs",
@@ -99,20 +105,28 @@
   "consumptionForMonth": "Consumption for {month}",
   "@consumptionForMonth": {
     "placeholders": {
-      "month": {"type": "String"}
+      "month": {
+        "type": "String"
+      }
     }
   },
   "smartPlugCount": "{count, plural, =0{No smart plugs} =1{1 smart plug} other{{count} smart plugs}}",
   "@smartPlugCount": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "lastEntry": "Last: {value} kWh ({interval})",
   "@lastEntry": {
     "placeholders": {
-      "value": {"type": "String"},
-      "interval": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "interval": {
+        "type": "String"
+      }
     }
   },
   "manageRooms": "Manage Rooms",
@@ -132,7 +146,9 @@
   "waterMeterHasReadings": "This meter has {count} reading(s). They will also be deleted.",
   "@waterMeterHasReadings": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "waterReading": "Water Reading",
@@ -144,13 +160,17 @@
   "waterConsumptionSince": "+{value} m³ since previous",
   "@waterConsumptionSince": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "waterReadingMustBeGreaterOrEqual": "Value must be >= {previousValue} m³",
   "@waterReadingMustBeGreaterOrEqual": {
     "placeholders": {
-      "previousValue": {"type": "String"}
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "gasReading": "Gas Reading",
@@ -163,13 +183,17 @@
   "gasConsumptionSince": "+{value} m³ since previous",
   "@gasConsumptionSince": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "gasReadingMustBeGreaterOrEqual": "Value must be >= {previousValue} m³",
   "@gasReadingMustBeGreaterOrEqual": {
     "placeholders": {
-      "previousValue": {"type": "String"}
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "heatingMeters": "Heating Meters",
@@ -184,7 +208,9 @@
   "heatingMeterHasReadings": "This meter has {count} reading(s). They will also be deleted.",
   "@heatingMeterHasReadings": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "heatingReading": "Heating Reading",
@@ -197,13 +223,17 @@
   "heatingConsumptionSince": "+{value} units since previous",
   "@heatingConsumptionSince": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "heatingReadingMustBeGreaterOrEqual": "Value must be >= {previousValue}",
   "@heatingReadingMustBeGreaterOrEqual": {
     "placeholders": {
-      "previousValue": {"type": "String"}
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "interpolation": "Interpolation",
@@ -217,19 +247,25 @@
   "gasKwhPerCubicMeter": "{value} kWh/m³",
   "@gasKwhPerCubicMeter": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "gasValueKwh": "{value} kWh",
   "@gasValueKwh": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "gasConsumptionKwh": "+{value} kWh since previous",
   "@gasConsumptionKwh": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "defaultGasConversionFactor": "Default: 10.3 kWh/m³ (German natural gas)",
@@ -240,22 +276,34 @@
   "consumptionValue": "{value} {unit}",
   "@consumptionValue": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "monthlyConsumptionValue": "{value} {unit} in {month}",
   "@monthlyConsumptionValue": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"},
-      "month": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
     }
   },
   "analyticsFor": "Analytics for {meterType}",
   "@analyticsFor": {
     "placeholders": {
-      "meterType": {"type": "String"}
+      "meterType": {
+        "type": "String"
+      }
     }
   },
   "previousMonth": "Previous Month",
@@ -264,8 +312,12 @@
   "averageConsumption": "Average: {value} {unit}",
   "@averageConsumption": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "yearlyAnalytics": "Yearly Analytics",
@@ -277,31 +329,41 @@
   "totalForYear": "Total for {year}",
   "@totalForYear": {
     "placeholders": {
-      "year": {"type": "String"}
+      "year": {
+        "type": "String"
+      }
     }
   },
   "changeFromLastYear": "{change}% vs last year",
   "@changeFromLastYear": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
   "totalForMonth": "Total for {month}",
   "@totalForMonth": {
     "placeholders": {
-      "month": {"type": "String"}
+      "month": {
+        "type": "String"
+      }
     }
   },
   "changeFromLastMonth": "{change}% vs last month",
   "@changeFromLastMonth": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
   "noYearlyData": "No data for {year}",
   "@noYearlyData": {
     "placeholders": {
-      "year": {"type": "String"}
+      "year": {
+        "type": "String"
+      }
     }
   },
   "smartPlugAnalytics": "Smart Plug Analytics",
@@ -338,8 +400,12 @@
   "tierLimit": "Up to {limit} {unit}",
   "@tierLimit": {
     "placeholders": {
-      "limit": {"type": "String"},
-      "unit": {"type": "String"}
+      "limit": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "tierUnlimited": "Remaining",
@@ -360,18 +426,22 @@
   "deleteCostConfigConfirm": "Delete cost configuration for {meterType}?",
   "@deleteCostConfigConfirm": {
     "placeholders": {
-      "meterType": {"type": "String"}
+      "meterType": {
+        "type": "String"
+      }
     }
   },
   "costSummary": "Cost Summary",
   "costComparison": "{change}% vs last year",
   "@costComparison": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
-  "pricePerKwh": "\u20AC/kWh",
-  "pricePerCubicMeter": "\u20AC/m\u00B3",
+  "pricePerKwh": "€/kWh",
+  "pricePerCubicMeter": "€/m³",
   "costNotConfigured": "Configure pricing in Household Settings to see costs",
   "saveCostConfig": "Save",
   "costConfigSaved": "Cost configuration saved",
@@ -388,7 +458,9 @@
   "profileValidFrom": "Valid from {date}",
   "@profileValidFrom": {
     "placeholders": {
-      "date": {"type": "String"}
+      "date": {
+        "type": "String"
+      }
     }
   },
   "monthlyProgress": "Monthly Progress",
@@ -409,19 +481,25 @@
   "previousReading": "Previous: {value}",
   "@previousReading": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "readingTooLow": "Must be >= {value}",
   "@readingTooLow": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "deleteConfirmTitle": "Delete {item}?",
   "@deleteConfirmTitle": {
     "placeholders": {
-      "item": {"type": "String"}
+      "item": {
+        "type": "String"
+      }
     }
   },
   "deleteCannotUndo": "This action cannot be undone.",
@@ -429,26 +507,30 @@
   "projectedTotal": "Projected total: {value}",
   "@projectedTotal": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "basedOnMonths": "Based on {count} months",
   "@basedOnMonths": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "backupRestore": "Backup & Restore",
-  "exportDatabase": "Export Database",
-  "importDatabase": "Import Database",
+  "exportDatabase": "Back up my data",
+  "importDatabase": "Restore from backup",
   "exportInProgress": "Exporting database...",
   "importInProgress": "Importing database...",
-  "backupExportSuccess": "Database exported successfully",
+  "backupExportSuccess": "Backup ready to share",
   "importSuccess": "Database imported successfully. Restarting...",
-  "importFailed": "Import failed",
-  "importConfirmTitle": "Replace Database?",
-  "importConfirmMessage": "This will replace all current data with the imported backup. A safety backup will be created automatically. Continue?",
-  "invalidBackupFile": "Invalid backup file. Please select a valid Valtra database.",
+  "importFailed": "Restore failed",
+  "importConfirmTitle": "Replace all data?",
+  "importConfirmMessage": "On the next app start, all current households, readings and settings will be PERMANENTLY replaced by the content of this backup. The previous database is kept as a safety copy.",
+  "invalidBackupFile": "Invalid backup file. Please select a valid Valtra backup.",
   "backupCreated": "Safety backup created",
   "validatingFile": "Validating file...",
   "list": "List",
@@ -465,8 +547,12 @@
   "consumptionWithPercent": "{value} kWh ({percent}%)",
   "@consumptionWithPercent": {
     "placeholders": {
-      "value": {"type": "String"},
-      "percent": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
     }
   },
   "personCount": "Number of persons",
@@ -477,8 +563,12 @@
   "smartPlugCoverage": "Smart Plugs: {kwh} kWh ({percent}%)",
   "@smartPlugCoverage": {
     "placeholders": {
-      "kwh": { "type": "String" },
-      "percent": { "type": "String" }
+      "kwh": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
     }
   },
   "total": "Total",
@@ -487,7 +577,9 @@
   "meterResetMessage": "The value is lower than the last reading ({previousValue}). Was the meter changed or reset?",
   "@meterResetMessage": {
     "placeholders": {
-      "previousValue": { "type": "String" }
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "oldMeterFinalValue": "Final value of old meter (optional)",
@@ -495,10 +587,22 @@
   "oldMeterFinalValueTooLow": "Must be >= {value}",
   "@oldMeterFinalValueTooLow": {
     "placeholders": {
-      "value": { "type": "String" }
+      "value": {
+        "type": "String"
+      }
     }
   },
   "confirmReset": "Confirm change",
   "newCounterStarted": "New counter started",
-  "meterChanged": "Meter changed"
+  "meterChanged": "Meter changed",
+  "exportDatabaseSubtitle": "Creates a shareable copy of all households & readings",
+  "importDatabaseSubtitle": "Replaces ALL current data with a backup file",
+  "exportFailed": "Backup failed",
+  "importConfirmAction": "Replace",
+  "restoreStagedTitle": "Backup scheduled",
+  "restoreStagedMessage": "The backup will be applied the next time the app starts.\n\nClose the app completely now (via the app switcher) and open it again.",
+  "understood": "Got it",
+  "projectedTotalLabel": "Projected year-end",
+  "meters": "Meters",
+  "homeHint": "Swipe the cards to switch households"
 }

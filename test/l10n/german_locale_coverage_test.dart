@@ -75,7 +75,6 @@ void main() {
           .thenReturn(BackupRestoreState.idle);
       when(() => backupRestoreProvider.isLoading).thenReturn(false);
       when(() => backupRestoreProvider.errorMessage).thenReturn(null);
-      when(() => backupRestoreProvider.successMessage).thenReturn(null);
 
       await tester.pumpWidget(MultiProvider(
         providers: [
@@ -100,12 +99,12 @@ void main() {
 
       // German strings
       expect(find.text('Einstellungen'), findsOneWidget);
-      expect(find.text('Darstellung'), findsOneWidget);
+      expect(find.text('DARSTELLUNG'), findsOneWidget);
       expect(find.text('Design'), findsOneWidget);
       expect(find.text('Hell'), findsOneWidget);
       expect(find.text('Dunkel'), findsOneWidget);
       expect(find.text('System'), findsOneWidget);
-      expect(find.text('Sprache'), findsOneWidget);
+      expect(find.text('SPRACHE'), findsOneWidget);
       expect(find.text('Deutsch'), findsOneWidget);
       expect(find.text('Englisch'), findsOneWidget);
     });

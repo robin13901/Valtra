@@ -1649,13 +1649,13 @@ abstract class AppLocalizations {
   /// No description provided for @exportDatabase.
   ///
   /// In en, this message translates to:
-  /// **'Export Database'**
+  /// **'Back up my data'**
   String get exportDatabase;
 
   /// No description provided for @importDatabase.
   ///
   /// In en, this message translates to:
-  /// **'Import Database'**
+  /// **'Restore from backup'**
   String get importDatabase;
 
   /// No description provided for @exportInProgress.
@@ -1673,7 +1673,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupExportSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Database exported successfully'**
+  /// **'Backup ready to share'**
   String get backupExportSuccess;
 
   /// No description provided for @importSuccess.
@@ -1685,25 +1685,25 @@ abstract class AppLocalizations {
   /// No description provided for @importFailed.
   ///
   /// In en, this message translates to:
-  /// **'Import failed'**
+  /// **'Restore failed'**
   String get importFailed;
 
   /// No description provided for @importConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Replace Database?'**
+  /// **'Replace all data?'**
   String get importConfirmTitle;
 
   /// No description provided for @importConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'This will replace all current data with the imported backup. A safety backup will be created automatically. Continue?'**
+  /// **'On the next app start, all current households, readings and settings will be PERMANENTLY replaced by the content of this backup. The previous database is kept as a safety copy.'**
   String get importConfirmMessage;
 
   /// No description provided for @invalidBackupFile.
   ///
   /// In en, this message translates to:
-  /// **'Invalid backup file. Please select a valid Valtra database.'**
+  /// **'Invalid backup file. Please select a valid Valtra backup.'**
   String get invalidBackupFile;
 
   /// No description provided for @backupCreated.
@@ -1885,6 +1885,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Meter changed'**
   String get meterChanged;
+
+  /// No description provided for @exportDatabaseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates a shareable copy of all households & readings'**
+  String get exportDatabaseSubtitle;
+
+  /// No description provided for @importDatabaseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaces ALL current data with a backup file'**
+  String get importDatabaseSubtitle;
+
+  /// No description provided for @exportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed'**
+  String get exportFailed;
+
+  /// No description provided for @importConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get importConfirmAction;
+
+  /// No description provided for @restoreStagedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup scheduled'**
+  String get restoreStagedTitle;
+
+  /// No description provided for @restoreStagedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup will be applied the next time the app starts.\n\nClose the app completely now (via the app switcher) and open it again.'**
+  String get restoreStagedMessage;
+
+  /// No description provided for @understood.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get understood;
+
+  /// No description provided for @projectedTotalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Projected year-end'**
+  String get projectedTotalLabel;
+
+  /// No description provided for @meters.
+  ///
+  /// In en, this message translates to:
+  /// **'Meters'**
+  String get meters;
+
+  /// No description provided for @homeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe the cards to switch households'**
+  String get homeHint;
 }
 
 class _AppLocalizationsDelegate

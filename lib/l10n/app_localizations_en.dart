@@ -884,10 +884,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupRestore => 'Backup & Restore';
 
   @override
-  String get exportDatabase => 'Export Database';
+  String get exportDatabase => 'Back up my data';
 
   @override
-  String get importDatabase => 'Import Database';
+  String get importDatabase => 'Restore from backup';
 
   @override
   String get exportInProgress => 'Exporting database...';
@@ -896,24 +896,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importInProgress => 'Importing database...';
 
   @override
-  String get backupExportSuccess => 'Database exported successfully';
+  String get backupExportSuccess => 'Backup ready to share';
 
   @override
   String get importSuccess => 'Database imported successfully. Restarting...';
 
   @override
-  String get importFailed => 'Import failed';
+  String get importFailed => 'Restore failed';
 
   @override
-  String get importConfirmTitle => 'Replace Database?';
+  String get importConfirmTitle => 'Replace all data?';
 
   @override
   String get importConfirmMessage =>
-      'This will replace all current data with the imported backup. A safety backup will be created automatically. Continue?';
+      'On the next app start, all current households, readings and settings will be PERMANENTLY replaced by the content of this backup. The previous database is kept as a safety copy.';
 
   @override
   String get invalidBackupFile =>
-      'Invalid backup file. Please select a valid Valtra database.';
+      'Invalid backup file. Please select a valid Valtra backup.';
 
   @override
   String get backupCreated => 'Safety backup created';
@@ -1013,4 +1013,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meterChanged => 'Meter changed';
+
+  @override
+  String get exportDatabaseSubtitle =>
+      'Creates a shareable copy of all households & readings';
+
+  @override
+  String get importDatabaseSubtitle =>
+      'Replaces ALL current data with a backup file';
+
+  @override
+  String get exportFailed => 'Backup failed';
+
+  @override
+  String get importConfirmAction => 'Replace';
+
+  @override
+  String get restoreStagedTitle => 'Backup scheduled';
+
+  @override
+  String get restoreStagedMessage =>
+      'The backup will be applied the next time the app starts.\n\nClose the app completely now (via the app switcher) and open it again.';
+
+  @override
+  String get understood => 'Got it';
+
+  @override
+  String get projectedTotalLabel => 'Projected year-end';
+
+  @override
+  String get meters => 'Meters';
+
+  @override
+  String get homeHint => 'Swipe the cards to switch households';
 }

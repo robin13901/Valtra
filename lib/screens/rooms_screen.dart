@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../app_theme.dart';
 import '../database/app_database.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/room_provider.dart';
@@ -21,42 +20,34 @@ class RoomsScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: liquidGlassAppBarHeight(context)),
-            child: rooms.isEmpty
-                ? _buildEmptyState(context, l10n)
-                : _RoomsList(rooms: rooms),
+          rooms.isEmpty
+              ? Padding(
+                  padding: EdgeInsets.only(
+                    top: liquidGlassAppBarHeight(context),
+                  ),
+                  child: _buildEmptyState(context, l10n),
+                )
+              : _RoomsList(rooms: rooms),
+          Positioned(
+            right: 12,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
+            child: GlassActionButton(
+              key: const Key('right_fab'),
+              icon: Icons.add,
+              label: l10n.addRoom,
+              onTap: () => _addRoom(context),
+            ),
           ),
           buildLiquidGlassAppBar(context, title: l10n.rooms),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _addRoom(context),
-        child: const Icon(Icons.add),
       ),
     );
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.meeting_room_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noRooms,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.meeting_room_outlined,
+      message: l10n.noRooms,
     );
   }
 
@@ -78,7 +69,12 @@ class _RoomsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        liquidGlassAppBarHeight(context) + 12,
+        16,
+        kBottomNavClearance,
+      ),
       itemCount: rooms.length,
       itemBuilder: (context, index) {
         final room = rooms[index];
@@ -128,21 +124,18 @@ class _RoomCardState extends State<_RoomCard> {
     final theme = Theme.of(context);
 
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.zero,
       child: InkWell(
         onTap: () => _editRoom(context),
-        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              Icon(
-                Icons.meeting_room,
-                color: AppColors.electricityColor,
-                size: 24,
+              CategoryIconBadge(
+                icon: Icons.meeting_room,
+                color: theme.colorScheme.primary,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,12 +146,12 @@ class _RoomCardState extends State<_RoomCard> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       _plugCount != null
                           ? l10n.smartPlugCount(_plugCount!)
                           : '...',
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -166,6 +159,11 @@ class _RoomCardState extends State<_RoomCard> {
                 ),
               ),
               PopupMenuButton<String>(
+                icon: Icon(
+                  Icons.more_vert,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 onSelected: (value) {
                   if (value == 'edit') {
                     _editRoom(context);
@@ -219,9 +217,9 @@ class _RoomCardState extends State<_RoomCard> {
 
     final success = await provider.updateRoom(widget.room.id, result.name);
     if (!success && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.noData)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.noData)));
     }
   }
 
@@ -235,7 +233,8 @@ class _RoomCardState extends State<_RoomCard> {
 
     String content = l10n.deleteRoomConfirm;
     if (plugCount > 0) {
-      content = '${l10n.deleteRoomConfirm}\n\n${l10n.roomHasSmartPlugs(plugCount)}';
+      content =
+          '${l10n.deleteRoomConfirm}\n\n${l10n.roomHasSmartPlugs(plugCount)}';
     }
 
     final confirmed = await showDialog<bool>(

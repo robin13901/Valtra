@@ -1,7 +1,6 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import 'app_theme.dart';
@@ -55,6 +54,10 @@ void main() async {
   // Initialize locale provider
   final localeProvider = LocaleProvider();
   await localeProvider.init();
+
+  // Apply a backup restore staged in Settings BEFORE the database is opened
+  // (no open connections → instant, deadlock-free swap).
+  await applyPendingRestoreIfAny(await getApplicationDocumentsDirectory());
 
   // Initialize database
   final database = AppDatabase(openConnection());
@@ -359,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // PageController is initialized without initial page here; we set it
     // in didChangeDependencies once we have access to the provider.
-    _pageController = PageController(viewportFraction: 0.92);
+    _pageController = PageController(viewportFraction: 0.9);
   }
 
   @override
@@ -376,7 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Dispose and re-create with correct initial page
         _pageController.dispose();
         _pageController = PageController(
-          viewportFraction: 0.92,
+          viewportFraction: 0.9,
           initialPage: index,
         );
       }
@@ -419,15 +422,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: Stack(
         children: [
+          const _AmbientGlow(),
           _buildHomeHub(context, l10n),
           buildLiquidGlassAppBar(
             context,
-            title: '',
+            title: l10n.appTitle,
             showBackButton: false,
             actions: [
               const HouseholdSelector(),
               IconButton(
-                icon: const Icon(Icons.settings),
+                icon: const Icon(Icons.settings_outlined),
                 onPressed: () => _navigateToSettings(context),
                 tooltip: l10n.settings,
               ),
@@ -439,87 +443,81 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHomeHub(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(8, liquidGlassAppBarHeight(context) + 16, 8, 16),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, 32),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // App icon and title
-          Icon(
-            Icons.electric_bolt,
-            size: 64,
-            color: AppColors.ultraViolet,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.appTitle,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: AppColors.ultraViolet,
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 8),
-          // Frosted glass household carousel
           _buildHouseholdCarousel(context, l10n),
-          const SizedBox(height: 24),
-          // 4 category GlassCards in a 2-column grid (Bento Grid)
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.4,
-            mainAxisSpacing: 4,
-            crossAxisSpacing: 4,
+          SectionHeader(
+            l10n.meters,
+            padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
+          ),
+          Row(
             children: [
-              _buildCategoryCard(
-                context,
-                icon: Icons.electric_bolt,
-                label: l10n.electricity,
-                color: AppColors.electricityColor,
-                onTap: () =>
-                    _navigateToScreen(context, const ElectricityScreen()),
+              Expanded(
+                child: _buildCategoryCard(
+                  context,
+                  icon: Icons.electric_bolt,
+                  label: l10n.electricity,
+                  color: AppColors.electricityColor,
+                  onTap: () =>
+                      _navigateToScreen(context, const ElectricityScreen()),
+                ),
               ),
-              _buildCategoryCard(
-                context,
-                icon: Icons.power,
-                label: l10n.smartPlugs,
-                color: AppColors.electricityColor,
-                onTap: () =>
-                    _navigateToScreen(context, const SmartPlugsScreen()),
-              ),
-              _buildCategoryCard(
-                context,
-                icon: Icons.local_fire_department,
-                label: l10n.gas,
-                color: AppColors.gasColor,
-                onTap: () =>
-                    _navigateToScreen(context, const GasScreen()),
-              ),
-              _buildCategoryCard(
-                context,
-                icon: Icons.thermostat,
-                label: l10n.heating,
-                color: AppColors.heatingColor,
-                onTap: () =>
-                    _navigateToScreen(context, const HeatingScreen()),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildCategoryCard(
+                  context,
+                  icon: Icons.power,
+                  label: l10n.smartPlugs,
+                  color: AppColors.smartPlugColor,
+                  onTap: () =>
+                      _navigateToScreen(context, const SmartPlugsScreen()),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          // Water tile centered below the grid
-          Center(
-            child: SizedBox(
-              width: (MediaQuery.of(context).size.width - 16) / 2,
-              child: AspectRatio(
-                aspectRatio: 1.4,
+          Row(
+            children: [
+              Expanded(
                 child: _buildCategoryCard(
                   context,
-                  icon: Icons.water_drop,
-                  label: l10n.water,
-                  color: AppColors.waterColor,
-                  onTap: () =>
-                      _navigateToScreen(context, const WaterScreen()),
+                  icon: Icons.local_fire_department,
+                  label: l10n.gas,
+                  color: AppColors.gasColor,
+                  onTap: () => _navigateToScreen(context, const GasScreen()),
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildCategoryCard(
+                  context,
+                  icon: Icons.thermostat,
+                  label: l10n.heating,
+                  color: AppColors.heatingColor,
+                  onTap: () =>
+                      _navigateToScreen(context, const HeatingScreen()),
+                ),
+              ),
+            ],
+          ),
+          _buildCategoryCard(
+            context,
+            icon: Icons.water_drop,
+            label: l10n.water,
+            color: AppColors.waterColor,
+            horizontal: true,
+            onTap: () => _navigateToScreen(context, const WaterScreen()),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.homeHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -558,24 +556,36 @@ class _HomeScreenState extends State<HomeScreen> {
           _lastSelectedHouseholdId = selectedId;
         }
 
-        return SizedBox(
-          height: 140,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: households.length,
-            onPageChanged: (index) {
-              provider.selectHousehold(households[index].id);
-              _lastSelectedHouseholdId = households[index].id;
-            },
-            itemBuilder: (context, index) {
-              final household = households[index];
-              final isSelected = household.id == provider.selectedHouseholdId;
-              return _HouseholdCard(
-                household: household,
-                isSelected: isSelected,
-              );
-            },
-          ),
+        return Column(
+          children: [
+            SizedBox(
+              height: 152,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: households.length,
+                padEnds: false,
+                onPageChanged: (index) {
+                  provider.selectHousehold(households[index].id);
+                  _lastSelectedHouseholdId = households[index].id;
+                },
+                itemBuilder: (context, index) {
+                  final household = households[index];
+                  return _HouseholdCard(
+                    household: household,
+                    isSelected: household.id == provider.selectedHouseholdId,
+                  );
+                },
+              ),
+            ),
+            if (households.length > 1) ...[
+              const SizedBox(height: 10),
+              _PageDots(
+                count: households.length,
+                selectedIndex: households
+                    .indexWhere((h) => h.id == provider.selectedHouseholdId),
+              ),
+            ],
+          ],
         );
       },
     );
@@ -584,32 +594,20 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildEmptyHouseholdCard(
       BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            height: 80,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: (isDark ? AppColors.darkSurface : AppColors.lightSurface)
-                  .withValues(alpha: 0.8),
-              border: Border.all(
-                color: AppColors.ultraViolet.withValues(alpha: 0.2),
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              l10n.noHouseholds,
-              style: theme.textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
+    return GlassPill(
+      borderRadius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      child: Column(
+        children: [
+          Icon(Icons.add_home_outlined,
+              size: 36, color: theme.colorScheme.primary),
+          const SizedBox(height: 10),
+          Text(
+            l10n.noHouseholds,
+            style: theme.textTheme.bodyLarge,
+            textAlign: TextAlign.center,
           ),
-        ),
+        ],
       ),
     );
   }
@@ -620,30 +618,78 @@ class _HomeScreenState extends State<HomeScreen> {
     required String label,
     required Color color,
     required VoidCallback onTap,
+    bool horizontal = false,
   }) {
+    final theme = Theme.of(context);
+    final labelText = Text(
+      label,
+      style: theme.textTheme.titleSmall,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    );
     return GlassCard(
       padding: EdgeInsets.zero,
-      margin: const EdgeInsets.all(4),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 32),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: horizontal
+              ? Row(
+                  children: [
+                    CategoryIconBadge(icon: icon, color: color, size: 44),
+                    const SizedBox(width: 14),
+                    Expanded(child: labelText),
+                    Icon(Icons.chevron_right,
+                        color: theme.colorScheme.onSurfaceVariant),
+                  ],
+                )
+              : SizedBox(
+                  height: 92,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CategoryIconBadge(icon: icon, color: color, size: 44),
+                          const Spacer(),
+                          Icon(Icons.arrow_outward,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant),
+                        ],
+                      ),
+                      const Spacer(),
+                      labelText,
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Soft accent glow behind the top of the home screen; gives the frosted
+/// app bar something to blur and the hub some depth.
+class _AmbientGlow extends StatelessWidget {
+  const _AmbientGlow();
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Positioned(
+      top: -160,
+      left: -80,
+      right: -80,
+      height: 420,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              colors: [
+                primary.withValues(alpha: 0.20),
+                primary.withValues(alpha: 0),
+              ],
+            ),
           ),
         ),
       ),
@@ -651,7 +697,39 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// A frosted glass card for displaying a single household in the carousel.
+/// Page indicator dots of the household carousel.
+class _PageDots extends StatelessWidget {
+  const _PageDots({required this.count, required this.selectedIndex});
+
+  final int count;
+  final int selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var index = 0; index < count; index++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: index == selectedIndex ? 18 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: index == selectedIndex
+                  ? colorScheme.primary
+                  : colorScheme.onSurface.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Frosted household card of the carousel: name, description, persons and a
+/// check mark on the selected household.
 class _HouseholdCard extends StatelessWidget {
   final Household household;
   final bool isSelected;
@@ -664,87 +742,68 @@ class _HouseholdCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: (isDark ? AppColors.darkSurface : AppColors.lightSurface)
-                  .withValues(alpha: 0.8),
-              border: Border.all(
-                color: isSelected
-                    ? theme.colorScheme.primary.withValues(alpha: 0.5)
-                    : AppColors.ultraViolet.withValues(alpha: 0.2),
-              ),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: AppColors.ultraViolet.withValues(alpha: 0.08),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-            ),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+      padding: const EdgeInsets.only(right: 12, bottom: 4),
+      child: GlassPill(
+        borderRadius: 24,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(
-                  household.name,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                CategoryIconBadge(
+                  icon: Icons.home_rounded,
+                  color: colorScheme.primary,
+                  size: 36,
                 ),
-                if (household.description != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    household.description!,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
                 const Spacer(),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.people_outline,
-                      size: 16,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${household.personCount} ${household.personCount == 1 ? l10n.person : l10n.persons}',
+                if (isSelected)
+                  Icon(Icons.check_circle, size: 20, color: colorScheme.primary),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              household.name,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                if (household.description != null) ...[
+                  Flexible(
+                    child: Text(
+                      household.description!,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colorScheme.onSurfaceVariant,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (isSelected) ...[
-                      const Spacer(),
-                      Icon(
-                        Icons.check_circle,
-                        size: 16,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ],
-                  ],
+                  ),
+                  Text('  \u00B7  ',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant)),
+                ],
+                Icon(Icons.people_outline,
+                    size: 14, color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: 4),
+                Text(
+                  '${household.personCount} ${household.personCount == 1 ? l10n.person : l10n.persons}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );

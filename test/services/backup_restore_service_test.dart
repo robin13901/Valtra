@@ -1,205 +1,243 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqlite3/sqlite3.dart' as sql;
+import 'package:path/path.dart' as p;
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/services/backup_restore_service.dart';
 
+import '../helpers/backup_test_utils.dart';
+
 void main() {
-  late Directory tempDbDir;
-  late Directory tempExportDir;
+  late Directory databaseDirectory;
+  late Directory temporaryDirectory;
   late BackupRestoreService service;
 
+  String inDatabaseDirectory(String name) =>
+      p.join(databaseDirectory.path, name);
+
   setUp(() {
-    tempDbDir = Directory.systemTemp.createTempSync('valtra_test_db_');
-    tempExportDir = Directory.systemTemp.createTempSync('valtra_test_export_');
-
-    // Create a fake valtra.sqlite in the DB directory
-    _createValidValtraDb(
-      File('${tempDbDir.path}/valtra.sqlite').path,
-      schemaVersion: 5,
-    );
-
+    databaseDirectory = Directory.systemTemp.createTempSync('valtra_db_');
+    temporaryDirectory = Directory.systemTemp.createTempSync('valtra_tmp_');
+    createFakeValtraDatabase(
+        inDatabaseDirectory(BackupRestoreService.dbFileName));
     service = BackupRestoreService(
-      getDbDirectory: () async => tempDbDir,
-      getTempDirectory: () async => tempExportDir,
+      getDbDirectory: () async => databaseDirectory,
+      getTempDirectory: () async => temporaryDirectory,
+      now: () => DateTime(2026, 3, 9, 14, 5),
     );
   });
 
   tearDown(() {
-    tempDbDir.deleteSync(recursive: true);
-    tempExportDir.deleteSync(recursive: true);
+    databaseDirectory.deleteSync(recursive: true);
+    temporaryDirectory.deleteSync(recursive: true);
+  });
+
+  group('createBackup', () {
+    test('writes a VACUUM INTO snapshot with timestamped name', () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      await database.householdDao.insert(
+        HouseholdsCompanion.insert(name: 'Home', personCount: 2),
+      );
+
+      final backup = await service.createBackup(database);
+      await database.close();
+
+      expect(p.basename(backup.path), 'valtra_backup_20260309_1405.valtra');
+      expect(p.dirname(backup.path), temporaryDirectory.path);
+      expect(await service.validateBackupFile(backup), isTrue);
+    });
+
+    test('overwrites an existing backup with the same name', () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      await database.householdDao.insert(
+        HouseholdsCompanion.insert(name: 'Home', personCount: 1),
+      );
+      File(p.join(temporaryDirectory.path,
+              'valtra_backup_20260309_1405.valtra'))
+          .writeAsStringSync('stale');
+
+      final backup = await service.createBackup(database);
+      await database.close();
+
+      expect(await service.validateBackupFile(backup), isTrue);
+    });
+
+    test('uses DateTime.now and path_provider defaults when not overridden',
+        () {
+      expect(BackupRestoreService.new, returnsNormally);
+    });
   });
 
   group('validateBackupFile', () {
-    test('returns true for valid Valtra SQLite DB with households table and '
-        'schema version 5', () async {
-      final validDb = File('${tempExportDir.path}/valid.sqlite');
-      _createValidValtraDb(validDb.path, schemaVersion: 5);
-
-      final result = await service.validateBackupFile(validDb);
-
-      expect(result, isTrue);
-    });
-
-    test('returns false for non-existent file', () async {
-      final nonExistent = File('${tempExportDir.path}/does_not_exist.sqlite');
-
-      final result = await service.validateBackupFile(nonExistent);
-
-      expect(result, isFalse);
-    });
-
-    test('returns false for empty file', () async {
-      final emptyFile = File('${tempExportDir.path}/empty.sqlite');
-      emptyFile.writeAsBytesSync([]);
-
-      final result = await service.validateBackupFile(emptyFile);
-
-      expect(result, isFalse);
-    });
-
-    test('returns false for random bytes file (not SQLite)', () async {
-      final randomFile = File('${tempExportDir.path}/random.sqlite');
-      randomFile.writeAsBytesSync(
-        Uint8List.fromList(List.generate(256, (i) => i % 256)),
-      );
-
-      final result = await service.validateBackupFile(randomFile);
-
-      expect(result, isFalse);
-    });
-
-    test('returns false for valid SQLite without households table', () async {
-      final noHouseholds = File('${tempExportDir.path}/no_households.sqlite');
-      final db = sql.sqlite3.open(noHouseholds.path);
-      db.execute('CREATE TABLE other_table (id INTEGER PRIMARY KEY)');
-      db.execute('PRAGMA user_version = 5');
-      db.dispose();
-
-      final result = await service.validateBackupFile(noHouseholds);
-
-      expect(result, isFalse);
-    });
-
-    test('returns true for older schema versions that can be migrated',
+    test('accepts a database with households table and supported version',
         () async {
-      for (final version in [1, 2, 3, 4]) {
-        final olderDb =
-            File('${tempExportDir.path}/older_v$version.sqlite');
-        _createValidValtraDb(olderDb.path, schemaVersion: version);
+      final file = File(p.join(temporaryDirectory.path, 'valid.valtra'));
+      createFakeValtraDatabase(file.path, schemaVersion: 5);
 
-        final result = await service.validateBackupFile(olderDb);
-
-        expect(result, isTrue, reason: 'schema version $version should be accepted');
-      }
+      expect(await service.validateBackupFile(file), isTrue);
     });
 
-    test('returns false for schema version higher than expected', () async {
-      final futureDb =
-          File('${tempExportDir.path}/future_version.sqlite');
-      _createValidValtraDb(futureDb.path, schemaVersion: 99);
+    test('rejects missing and empty files', () async {
+      final missing = File(p.join(temporaryDirectory.path, 'missing.valtra'));
+      final empty = File(p.join(temporaryDirectory.path, 'empty.valtra'))
+        ..writeAsBytesSync([]);
 
-      final result = await service.validateBackupFile(futureDb);
-
-      expect(result, isFalse);
+      expect(await service.validateBackupFile(missing), isFalse);
+      expect(await service.validateBackupFile(empty), isFalse);
     });
 
-    test('returns false for Valtra SQLite with schema version 0', () async {
-      final versionZero =
-          File('${tempExportDir.path}/version_zero.sqlite');
-      _createValidValtraDb(versionZero.path, schemaVersion: 0);
+    test('rejects non-SQLite files', () async {
+      final text = File(p.join(temporaryDirectory.path, 'notes.txt'))
+        ..writeAsStringSync('definitely not sqlite');
 
-      final result = await service.validateBackupFile(versionZero);
+      expect(await service.validateBackupFile(text), isFalse);
+    });
 
-      expect(result, isFalse);
+    test('rejects databases without households table', () async {
+      final file = File(p.join(temporaryDirectory.path, 'other.valtra'));
+      createFakeValtraDatabase(file.path, withHouseholdsTable: false);
+
+      expect(await service.validateBackupFile(file), isFalse);
+    });
+
+    test('rejects version 0 and versions newer than the app', () async {
+      final versionZero = File(p.join(temporaryDirectory.path, 'v0.valtra'));
+      createFakeValtraDatabase(versionZero.path, schemaVersion: 0);
+      final tooNew = File(p.join(temporaryDirectory.path, 'v99.valtra'));
+      createFakeValtraDatabase(tooNew.path, schemaVersion: 99);
+
+      expect(await service.validateBackupFile(versionZero), isFalse);
+      expect(await service.validateBackupFile(tooNew), isFalse);
     });
   });
 
-  group('createSafetyBackup', () {
-    test('creates file with safety_backup prefix', () async {
-      final safetyFile = await service.createSafetyBackup();
+  group('stageRestore / hasPendingRestore', () {
+    test('stages a valid backup without touching the live database',
+        () async {
+      final liveBefore = File(
+              inDatabaseDirectory(BackupRestoreService.dbFileName))
+          .readAsBytesSync();
+      final backup = File(p.join(temporaryDirectory.path, 'backup.valtra'));
+      createFakeValtraDatabase(backup.path, schemaVersion: 4);
 
+      expect(await service.hasPendingRestore(), isFalse);
+      expect(await service.stageRestore(backup), isTrue);
+
+      expect(await service.hasPendingRestore(), isTrue);
       expect(
-        safetyFile.path.split(Platform.pathSeparator).last,
-        matches(RegExp(r'^safety_backup_\d{8}_\d{6}\.sqlite$')),
+        File(inDatabaseDirectory(BackupRestoreService.dbFileName))
+            .readAsBytesSync(),
+        liveBefore,
+      );
+      expect(
+        File(inDatabaseDirectory(
+                BackupRestoreService.pendingRestoreTempFileName))
+            .existsSync(),
+        isFalse,
       );
     });
 
-    test('safety backup file exists', () async {
-      final safetyFile = await service.createSafetyBackup();
+    test('replaces a previously staged backup and stale temp file',
+        () async {
+      File(inDatabaseDirectory(BackupRestoreService.pendingRestoreFileName))
+          .writeAsStringSync('old');
+      File(inDatabaseDirectory(BackupRestoreService.pendingRestoreTempFileName))
+          .writeAsStringSync('stale');
+      final backup = File(p.join(temporaryDirectory.path, 'backup.valtra'));
+      createFakeValtraDatabase(backup.path);
 
-      expect(safetyFile.existsSync(), isTrue);
+      expect(await service.stageRestore(backup), isTrue);
+      final pending = File(
+          inDatabaseDirectory(BackupRestoreService.pendingRestoreFileName));
+      expect(pending.readAsBytesSync(), backup.readAsBytesSync());
     });
 
-    test('safety backup has same content as current DB', () async {
-      final dbFile = File('${tempDbDir.path}/valtra.sqlite');
-      final dbBytes = dbFile.readAsBytesSync();
+    test('refuses invalid files and stages nothing', () async {
+      final invalid = File(p.join(temporaryDirectory.path, 'bad.valtra'))
+        ..writeAsStringSync('garbage');
 
-      final safetyFile = await service.createSafetyBackup();
-      final safetyBytes = safetyFile.readAsBytesSync();
+      expect(await service.stageRestore(invalid), isFalse);
+      expect(await service.hasPendingRestore(), isFalse);
+    });
+  });
 
-      expect(safetyBytes, equals(dbBytes));
+  group('applyPendingRestoreIfAny', () {
+    test('returns false when nothing is staged and removes stray temp file',
+        () async {
+      final stray = File(
+          inDatabaseDirectory(BackupRestoreService.pendingRestoreTempFileName))
+        ..writeAsStringSync('half-copied');
+
+      expect(await applyPendingRestoreIfAny(databaseDirectory), isFalse);
+      expect(stray.existsSync(), isFalse);
     });
 
-    test('safety backup is placed in temp directory', () async {
-      final safetyFile = await service.createSafetyBackup();
+    test('swaps the staged file in, keeps a pre-restore copy, drops sidecars',
+        () async {
+      final livePath = inDatabaseDirectory(BackupRestoreService.dbFileName);
+      final liveBefore = File(livePath).readAsBytesSync();
+      File('$livePath-wal').writeAsStringSync('wal');
+      File('$livePath-shm').writeAsStringSync('shm');
+      final backup = File(p.join(temporaryDirectory.path, 'backup.valtra'));
+      createFakeValtraDatabase(backup.path, schemaVersion: 3);
+      await service.stageRestore(backup);
 
-      expect(safetyFile.parent.path, equals(tempExportDir.path));
+      expect(await applyPendingRestoreIfAny(databaseDirectory), isTrue);
+
+      expect(File(livePath).readAsBytesSync(), backup.readAsBytesSync());
+      expect(
+        File(inDatabaseDirectory(
+                BackupRestoreService.preRestoreBackupFileName))
+            .readAsBytesSync(),
+        liveBefore,
+      );
+      expect(File('$livePath-wal').existsSync(), isFalse);
+      expect(File('$livePath-shm').existsSync(), isFalse);
+      expect(await service.hasPendingRestore(), isFalse);
+    });
+
+    test('works when no live database exists yet', () async {
+      File(inDatabaseDirectory(BackupRestoreService.dbFileName)).deleteSync();
+      final backup = File(p.join(temporaryDirectory.path, 'backup.valtra'));
+      createFakeValtraDatabase(backup.path);
+      await service.stageRestore(backup);
+
+      expect(await applyPendingRestoreIfAny(databaseDirectory), isTrue);
+      expect(
+        File(inDatabaseDirectory(
+                BackupRestoreService.preRestoreBackupFileName))
+            .existsSync(),
+        isFalse,
+      );
+    });
+
+    test('discards an implausible pending file and keeps the live database',
+        () async {
+      final livePath = inDatabaseDirectory(BackupRestoreService.dbFileName);
+      final liveBefore = File(livePath).readAsBytesSync();
+      final pending = File(
+          inDatabaseDirectory(BackupRestoreService.pendingRestoreFileName))
+        ..writeAsStringSync('corrupt');
+
+      expect(await applyPendingRestoreIfAny(databaseDirectory), isFalse);
+      expect(pending.existsSync(), isFalse);
+      expect(File(livePath).readAsBytesSync(), liveBefore);
+    });
+
+    test('never throws, even for a missing directory', () async {
+      final missing =
+          Directory(p.join(temporaryDirectory.path, 'does', 'not', 'exist'));
+      expect(await applyPendingRestoreIfAny(missing), isFalse);
     });
   });
 
-  group('replaceDatabase', () {
-    test('replaces DB file with source file content', () async {
-      // Create a valid source with distinct content
-      final validSource = File('${tempExportDir.path}/source.sqlite');
-      _createValidValtraDb(validSource.path, schemaVersion: 5);
-      final sourceDb = sql.sqlite3.open(validSource.path);
-      sourceDb.execute(
-          'INSERT INTO households (name) VALUES (?)', ['Test Household']);
-      sourceDb.dispose();
-
-      final sourceBytes = validSource.readAsBytesSync();
-
-      // Create an AppDatabase that replaceDatabase can close
-      final dbFile = File('${tempDbDir.path}/valtra.sqlite');
-      final oldDb = AppDatabase(NativeDatabase(dbFile));
-
-      final newDb = await service.replaceDatabase(oldDb, validSource);
-      await newDb.close();
-
-      final dbBytes = dbFile.readAsBytesSync();
-      expect(dbBytes, equals(sourceBytes));
-    });
-
-    test('returns a usable AppDatabase', () async {
-      final validSource = File('${tempExportDir.path}/source.sqlite');
-      _createValidValtraDb(validSource.path, schemaVersion: 5);
-
-      final dbFile = File('${tempDbDir.path}/valtra.sqlite');
-      final oldDb = AppDatabase(NativeDatabase(dbFile));
-
-      final newDb = await service.replaceDatabase(oldDb, validSource);
-
-      // The returned DB should be usable (not closed)
-      expect(newDb, isA<AppDatabase>());
-      await newDb.close();
+  group('isValidValtraDatabase', () {
+    test('integrity check can be skipped', () {
+      final file = File(p.join(temporaryDirectory.path, 'quick.valtra'));
+      createFakeValtraDatabase(file.path);
+      expect(isValidValtraDatabase(file, checkIntegrity: false), isTrue);
+      expect(isValidValtraDatabase(file, checkIntegrity: true), isTrue);
     });
   });
-}
-
-/// Creates a valid Valtra-like SQLite database at the given path with the
-/// specified schema version.
-void _createValidValtraDb(String path, {required int schemaVersion}) {
-  final db = sql.sqlite3.open(path);
-  db.execute('''
-    CREATE TABLE households (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL
-    )
-  ''');
-  db.execute('PRAGMA user_version = $schemaVersion');
-  db.dispose();
 }

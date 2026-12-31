@@ -1,130 +1,291 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:provider/provider.dart';
 
 import '../app_theme.dart';
-import '../providers/theme_provider.dart';
 
-/// Zero-duration page route — instant transition matching the LiquidGlass
-/// design language (no slide / fade animation).
+/// Diameter of every round floating action button (add, more, …).
+const double kGlassActionButtonSize = 64;
+
+/// Icon size inside a [GlassActionButton].
+const double kGlassActionIconSize = 28;
+
+/// Height of the floating bottom navigation pill.
+const double kBottomNavHeight = 64;
+
+/// Bottom padding a scrollable list needs so its last item is not hidden
+/// behind the floating bottom navigation row.
+const double kBottomNavClearance = 104;
+
+/// Short fade route used for all in-app navigation.
 Route<T> noAnimRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionDuration: Duration.zero,
-    reverseTransitionDuration: Duration.zero,
+    transitionDuration: const Duration(milliseconds: 220),
+    reverseTransitionDuration: const Duration(milliseconds: 180),
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-        child,
+        FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+      child: child,
+    ),
     opaque: true,
   );
 }
 
-/// Helper to detect dark mode from the current [Theme] without subscribing
-/// to a provider.  Safe to call from top-level builder functions where the
-/// passed-in [context] may belong to a different widget.
-bool _isDarkFromTheme(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark;
+// ─────────────────────────────────────────────────────────────────────────────
+// Glass primitives
+// ─────────────────────────────────────────────────────────────────────────────
 
-/// Builds a circular button with glass effect.
+/// Rounded frosted "glass" pill: backdrop blur, ~70 % tint in the scaffold
+/// colour, hairline border and a soft shadow.
+class GlassPill extends StatelessWidget {
+  const GlassPill({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+    this.borderRadius = GlassTokens.pillBorderRadius,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final radius = BorderRadius.circular(borderRadius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: GlassTokens.shadow,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: GlassTokens.frostedBlurSigma,
+            sigmaY: GlassTokens.frostedBlurSigma,
+          ),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: GlassTokens.frostedTint(brightness),
+              border: Border.all(
+                color: GlassTokens.border(brightness),
+                width: 0.5,
+              ),
+              borderRadius: radius,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular frosted "glass" container (same look as [GlassPill]).
+class GlassCircle extends StatelessWidget {
+  const GlassCircle({super.key, required this.size, required this.child});
+
+  final double size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: GlassTokens.shadow,
+      ),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: GlassTokens.frostedBlurSigma,
+            sigmaY: GlassTokens.frostedBlurSigma,
+          ),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: GlassTokens.frostedTint(brightness),
+              border: Border.all(
+                color: GlassTokens.border(brightness),
+                width: 0.5,
+              ),
+              shape: BoxShape.circle,
+            ),
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Round glass action button used for every floating button (add, more …).
+///
+/// The icon uses the full `onSurface` colour — no greyed-out floating icons.
+class GlassActionButton extends StatelessWidget {
+  const GlassActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = kGlassActionButtonSize,
+    this.iconSize = kGlassActionIconSize,
+  });
+
+  final IconData icon;
+
+  /// Accessibility label / tooltip.
+  final String label;
+  final VoidCallback? onTap;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: GlassCircle(
+            size: size,
+            child: Icon(
+              icon,
+              size: iconSize,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Builds a round glass button (kept for existing call sites).
 Widget buildCircleButton({
   required BuildContext context,
   required IconData icon,
   required VoidCallback onPressed,
   double size = 56,
 }) {
-  final isDark = _isDarkFromTheme(context);
-
-  return Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: isDark
-          ? AppColors.darkSurface.withValues(alpha: 0.9)
-          : AppColors.lightSurface.withValues(alpha: 0.9),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.ultraViolet.withValues(alpha: 0.2),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
-    ),
-    child: IconButton(
-      icon: Icon(
-        icon,
-        color: isDark ? Colors.white : AppColors.ultraViolet,
-      ),
-      onPressed: onPressed,
-    ),
+  return GlassActionButton(
+    icon: icon,
+    label: '',
+    onTap: onPressed,
+    size: size,
+    iconSize: size * 0.43,
   );
 }
 
-/// Builds an app bar with LiquidGlass effect.
+/// Frosted-glass fill for an app bar whose body scrolls beneath it.
+class FrostedAppBarBackground extends StatelessWidget {
+  const FrostedAppBarBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: GlassTokens.frostedBlurSigma,
+          sigmaY: GlassTokens.frostedBlurSigma,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: GlassTokens.frostedTint(brightness),
+            border: Border(
+              bottom: BorderSide(
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.08),
+                width: 0.5,
+              ),
+            ),
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// App bar
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Builds the frosted glass app bar.
 ///
 /// Returns a [Positioned] widget — must be placed inside a [Stack] that fills
-/// the [Scaffold.body].  The body content needs top padding of
-/// `MediaQuery.of(context).padding.top + kToolbarHeight` so it doesn't hide
-/// behind the glass bar.
+/// the [Scaffold.body]. Body content needs top padding of
+/// [liquidGlassAppBarHeight] so it starts below the bar and scrolls under it.
 Widget buildLiquidGlassAppBar(
   BuildContext context, {
   required String title,
   bool showBackButton = true,
   List<Widget>? actions,
+  String? subtitle,
 }) {
-  final double statusBar = MediaQuery.of(context).padding.top;
-  final double height = statusBar + kToolbarHeight;
-  final settings = liquidGlassSettings(context);
-
-  const double overscan = 40.0;
+  final statusBarHeight = MediaQuery.of(context).padding.top;
+  final theme = Theme.of(context);
+  final titleStyle =
+      theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleMedium!;
 
   return Positioned(
-    top: -overscan,
-    left: -overscan,
-    right: -overscan,
-    height: height + overscan,
-    child: LiquidGlassLayer(
-      settings: settings,
-      child: LiquidGlass.grouped(
-        shape: const LiquidRoundedSuperellipse(borderRadius: 0),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -overscan,
-              left: 0,
-              right: 0,
-              height: height + overscan * 2,
-              child: Container(),
-            ),
-            Positioned(
-              left: overscan,
-              right: overscan,
-              top: statusBar + overscan,
-              height: kToolbarHeight,
-              child: Row(
-                children: [
-                  if (showBackButton) ...[
-                    const BackButton(),
-                  ] else ...[
-                    const SizedBox(width: 8),
-                  ],
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DefaultTextStyle(
-                      style: Theme.of(context).appBarTheme.titleTextStyle ??
-                          Theme.of(context).textTheme.titleLarge!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      child: Text(title),
+    top: 0,
+    left: 0,
+    right: 0,
+    height: statusBarHeight + kToolbarHeight,
+    child: Stack(
+      children: [
+        const Positioned.fill(child: FrostedAppBarBackground()),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: statusBarHeight,
+          height: kToolbarHeight,
+          child: NavigationToolbar(
+            leading: showBackButton
+                ? const BackButton()
+                : const SizedBox(width: 8),
+            middle: DefaultTextStyle(
+              style: titleStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: subtitle == null
+                  ? Text(title)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(title),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  if (actions != null) ...actions,
-                  const SizedBox(width: 8),
-                ],
-              ),
             ),
-          ],
+            trailing: actions == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                  ),
+            centerMiddle: true,
+            middleSpacing: 12,
+          ),
         ),
-      ),
+      ],
     ),
   );
 }
@@ -133,54 +294,15 @@ Widget buildLiquidGlassAppBar(
 double liquidGlassAppBarHeight(BuildContext context) =>
     MediaQuery.of(context).padding.top + kToolbarHeight;
 
-/// Shared LiquidGlass rendering settings for nav bar and buttons.
-LiquidGlassSettings liquidGlassSettings(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return LiquidGlassSettings(
-    thickness: 30,
-    blur: 1.4,
-    glassColor:
-        isDark ? const Color(0x33000000) : const Color(0x18E1E1E1),
-  );
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Bottom navigation
+// ─────────────────────────────────────────────────────────────────────────────
 
-/// Builds a circular button using real LiquidGlass renderer.
-Widget buildLiquidCircleButton({
-  required Widget child,
-  required double size,
-  required LiquidGlassSettings settings,
-  VoidCallback? onTap,
-  Key? key,
-}) {
-  final btn = SizedBox(
-    key: onTap == null ? key : null,
-    width: size,
-    height: size,
-    child: LiquidGlassLayer(
-      settings: settings,
-      child: LiquidGlass.grouped(
-        shape: const LiquidRoundedSuperellipse(borderRadius: 100),
-        child: Center(child: child),
-      ),
-    ),
-  );
-
-  if (onTap == null) return btn;
-  return GestureDetector(
-    onTap: onTap,
-    behavior: HitTestBehavior.opaque,
-    key: key,
-    child: btn,
-  );
-}
-
-/// Bottom navigation bar with LiquidGlass pill shape and separate circular
-/// FAB button outside the pill — matching the XFin reference design.
+/// Floating bottom navigation: a frosted stadium pill with the tabs, centred,
+/// and an optional round glass action button on the right (e.g. "add").
 ///
-/// Layout: [center nav pill (expanded)] + [right circle button (64px)]
-///
-/// The active tab is indicated by color/tint change (brighter color on icon
-/// and label) — no dot indicator is rendered.
+/// The active tab is shown in the accent colour with a soft accent capsule
+/// behind its icon.
 class LiquidGlassBottomNav extends StatelessWidget {
   final List<IconData> icons;
   final List<String> labels;
@@ -188,10 +310,15 @@ class LiquidGlassBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  // RIGHT circular button (separate element outside pill)
+  /// Right round action button (separate element outside the pill).
   final IconData rightIcon;
   final VoidCallback? onRightTap;
-  final Set<int>? rightVisibleForIndices; // null = always visible
+
+  /// Tab indices for which the right button is shown; null = always.
+  final Set<int>? rightVisibleForIndices;
+
+  /// Accessibility label of the right button.
+  final String? rightLabel;
 
   final double height;
   final double horizontalPadding;
@@ -206,193 +333,152 @@ class LiquidGlassBottomNav extends StatelessWidget {
     this.rightIcon = Icons.more_horiz,
     this.onRightTap,
     this.rightVisibleForIndices,
-    this.height = 56.0,
-    this.horizontalPadding = 16.0,
-  }) : assert(
-            icons.length == labels.length, 'icons and labels must be same length');
+    this.rightLabel,
+    this.height = kBottomNavHeight,
+    this.horizontalPadding = 12.0,
+  }) : assert(icons.length == labels.length,
+            'icons and labels must be same length');
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final settings = liquidGlassSettings(context);
-    const double circleSize = 64.0;
-    final double navHeight = height < circleSize ? circleSize : height;
-
-    final bool showRight = rightVisibleForIndices == null ||
+    final navHeight =
+        height < kGlassActionButtonSize ? kGlassActionButtonSize : height;
+    final showRight = rightVisibleForIndices == null ||
         rightVisibleForIndices!.contains(currentIndex);
-    const double itemHorizontalPadding = 12.0;
+    // ~84 dp per tab, capped so the pill never spans the whole screen.
+    final pillWidth = (icons.length * 84.0).clamp(168.0, 336.0);
 
     return SafeArea(
-      bottom: true,
+      top: false,
       child: Padding(
-        padding:
-            EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 8),
+        padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 4),
         child: SizedBox(
           width: double.infinity,
           height: navHeight,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              // Left spacer (mirrors right FAB area for symmetry)
-              const SizedBox(width: 76),
-
-              // Center pill (LiquidGlass superellipse)
-              Expanded(
-                child: SizedBox(
-                  height: navHeight,
-                  child: LiquidGlassLayer(
-                    settings: settings,
-                    child: LiquidGlass.grouped(
-                      shape: LiquidRoundedSuperellipse(
-                        borderRadius: circleSize / 2,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: itemHorizontalPadding,
+              SizedBox(
+                width: pillWidth,
+                height: navHeight,
+                child: GlassPill(
+                  borderRadius: 999,
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+                  child: Row(
+                    children: List.generate(icons.length, (index) {
+                      return Expanded(
+                        child: _NavTabItem(
+                          key: keys[index],
+                          icon: icons[index],
+                          label: labels[index],
+                          isSelected: index == currentIndex,
+                          onTap: () => onTap(index),
                         ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(circleSize / 2),
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final int itemCount = icons.length;
-                            final double totalAvailable =
-                                constraints.maxWidth.isFinite
-                                    ? constraints.maxWidth
-                                    : MediaQuery.of(context).size.width;
-
-                            const double minItemWidth = 56.0;
-                            const double maxItemWidth = 140.0;
-
-                            double perItemWidth = totalAvailable / itemCount;
-                            perItemWidth =
-                                perItemWidth.clamp(minItemWidth, maxItemWidth);
-
-                            final bool fits =
-                                perItemWidth * itemCount <=
-                                    totalAvailable + 0.5;
-
-                            if (fits) {
-                              return Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
-                                children:
-                                    List.generate(itemCount, (index) {
-                                  final bool isSelected =
-                                      index == currentIndex;
-                                  return GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => onTap(index),
-                                    key: keys[index],
-                                    child: SizedBox(
-                                      width: perItemWidth,
-                                      height: navHeight,
-                                      child: _buildNavColumn(
-                                        icon: icons[index],
-                                        label: labels[index],
-                                        isSelected: isSelected,
-                                        theme: theme,
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              );
-                            } else {
-                              return Row(
-                                children:
-                                    List.generate(itemCount, (index) {
-                                  final bool isSelected =
-                                      index == currentIndex;
-                                  return Expanded(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => onTap(index),
-                                      key: keys[index],
-                                      child: _buildNavColumn(
-                                        icon: icons[index],
-                                        label: labels[index],
-                                        isSelected: isSelected,
-                                        theme: theme,
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ),
+                      );
+                    }),
                   ),
                 ),
               ),
-
-              // Right circular button (separate LiquidGlass circle)
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: showRight
-                    ? buildLiquidCircleButton(
-                        child: Icon(
-                          rightIcon,
-                          size: 26,
-                          color: theme.iconTheme.color,
-                        ),
-                        size: circleSize,
-                        onTap: onRightTap,
-                        settings: settings,
-                        key: const Key('right_fab'),
-                      )
-                    : const SizedBox(width: circleSize, height: circleSize),
-              ),
+              if (showRight)
+                Positioned(
+                  right: 0,
+                  child: GlassActionButton(
+                    key: const Key('right_fab'),
+                    icon: rightIcon,
+                    label: rightLabel ?? '',
+                    onTap: onRightTap,
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildNavColumn({
-    required IconData icon,
-    required String label,
-    required bool isSelected,
-    required ThemeData theme,
-  }) {
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color selectedColor = isDark ? Colors.white : Colors.black;
-    final Color unselectedColor = isDark ? Colors.grey : Colors.black54;
+/// A single tappable tab inside [LiquidGlassBottomNav].
+class _NavTabItem extends StatelessWidget {
+  const _NavTabItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
 
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 22, color: isSelected ? selectedColor : unselectedColor),
-        const SizedBox(height: 6),
-        AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 180),
-          style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 9,
-                color: isSelected ? selectedColor : unselectedColor,
-              ) ??
-              TextStyle(
-                fontSize: 11,
-                color: isSelected ? selectedColor : unselectedColor,
+  final IconData icon;
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final color = isSelected
+        ? colorScheme.primary
+        : colorScheme.onSurface.withValues(alpha: 0.55);
+
+    return Semantics(
+      selected: isSelected,
+      label: label,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? colorScheme.primary.withValues(alpha: 0.14)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
               ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+              child: Icon(icon, size: 22, color: color),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  color: color,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-/// A card with glass effect.
+// ─────────────────────────────────────────────────────────────────────────────
+// Cards & sections
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Rounded content card: muted surface fill, 20 dp radius, no shadow.
+///
+/// Backed by a [Material] so ink splashes of child [ListTile]s / [InkWell]s
+/// render correctly.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final Color? color;
+  final double borderRadius;
 
   const GlassCard({
     super.key,
@@ -400,35 +486,134 @@ class GlassCard extends StatelessWidget {
     this.padding,
     this.margin,
     this.color,
+    this.borderRadius = 20,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeProvider>().isDark(context);
-    final baseColor = color ??
-        (isDark
-            ? AppColors.darkSurface.withValues(alpha: 0.9)
-            : AppColors.lightSurface.withValues(alpha: 0.9));
-
-    return Container(
-      margin: margin ?? const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: baseColor,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ultraViolet.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: margin ?? const EdgeInsets.symmetric(vertical: 6),
+      child: Material(
+        color: color ??
+            colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(borderRadius),
+        clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: padding ?? const EdgeInsets.all(16),
           child: child,
         ),
+      ),
+    );
+  }
+}
+
+/// Uppercase accent section header (Trailblazer settings style).
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.padding});
+
+  final String title;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: padding ?? const EdgeInsets.fromLTRB(4, 24, 4, 8),
+      child: Text(
+        title.toUpperCase(),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.primary,
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+/// Small rounded icon badge in a category colour (used in list rows/tiles).
+class CategoryIconBadge extends StatelessWidget {
+  const CategoryIconBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 40,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: Icon(icon, color: color, size: size * 0.55),
+    );
+  }
+}
+
+/// Centered placeholder for empty lists.
+class EmptyListHint extends StatelessWidget {
+  const EmptyListHint({super.key, required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: color),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small capsule label (e.g. "interpolated").
+class StatusChip extends StatelessWidget {
+  const StatusChip({super.key, required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
       ),
     );
   }

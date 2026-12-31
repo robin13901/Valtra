@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
 import '../../database/tables.dart';
+import '../../app_theme.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a water meter.
 ///
@@ -18,7 +20,7 @@ class WaterMeterFormDialog extends StatefulWidget {
     BuildContext context, {
     WaterMeter? meter,
   }) {
-    return showDialog<WaterMeterFormData>(
+    return showEntrySheet<WaterMeterFormData>(
       context: context,
       builder: (context) => WaterMeterFormDialog(meter: meter),
     );
@@ -52,9 +54,19 @@ class _WaterMeterFormDialogState extends State<WaterMeterFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editWaterMeter : l10n.addWaterMeter),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -89,7 +101,7 @@ class _WaterMeterFormDialogState extends State<WaterMeterFormDialog> {
                   value: WaterMeterType.cold,
                   child: Row(
                     children: [
-                      const Icon(Icons.water_drop, color: Colors.blue),
+                      const Icon(Icons.water_drop, color: AppColors.waterColor),
                       const SizedBox(width: 8),
                       Text(l10n.coldWater),
                     ],
@@ -99,7 +111,7 @@ class _WaterMeterFormDialogState extends State<WaterMeterFormDialog> {
                   value: WaterMeterType.hot,
                   child: Row(
                     children: [
-                      const Icon(Icons.water_drop, color: Colors.red),
+                      const Icon(Icons.water_drop, color: AppColors.heatingColor),
                       const SizedBox(width: 8),
                       Text(l10n.hotWater),
                     ],
@@ -109,7 +121,7 @@ class _WaterMeterFormDialogState extends State<WaterMeterFormDialog> {
                   value: WaterMeterType.other,
                   child: Row(
                     children: [
-                      const Icon(Icons.water_drop, color: Colors.grey),
+                      const Icon(Icons.water_drop, color: AppColors.otherColor),
                       const SizedBox(width: 8),
                       Text(l10n.otherWater),
                     ],
@@ -125,16 +137,6 @@ class _WaterMeterFormDialogState extends State<WaterMeterFormDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

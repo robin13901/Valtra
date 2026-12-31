@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a room.
 ///
@@ -17,7 +18,7 @@ class RoomFormDialog extends StatefulWidget {
     BuildContext context, {
     Room? room,
   }) {
-    return showDialog<RoomFormData>(
+    return showEntrySheet<RoomFormData>(
       context: context,
       builder: (context) => RoomFormDialog(room: room),
     );
@@ -49,9 +50,19 @@ class _RoomFormDialogState extends State<RoomFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editRoom : l10n.addRoom),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: TextFormField(
           controller: _nameController,
@@ -73,16 +84,6 @@ class _RoomFormDialogState extends State<RoomFormDialog> {
           },
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

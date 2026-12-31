@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
 import '../../utils/decimal_input.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing an electricity reading.
 ///
@@ -34,7 +35,7 @@ class ElectricityReadingFormDialog extends StatefulWidget {
     double? nextValue,
     Future<void> Function(ElectricityReadingFormData data)? onSaveCallback,
   }) {
-    return showDialog<ElectricityReadingFormData>(
+    return showEntrySheet<ElectricityReadingFormData>(
       context: context,
       builder: (context) => ElectricityReadingFormDialog(
         reading: reading,
@@ -105,11 +106,21 @@ class _ElectricityReadingFormDialogState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(
         _isEditMode ? l10n.editElectricityReading : l10n.addElectricityReading,
       ),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _hasValidationError ? null : _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -163,16 +174,6 @@ class _ElectricityReadingFormDialogState
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _hasValidationError ? null : _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

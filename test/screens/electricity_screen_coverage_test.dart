@@ -215,7 +215,7 @@ void main() {
               await tester.pumpAndSettle();
 
               // Analytics icon is now in bottom nav, not app bar
-              expect(find.byIcon(Icons.analytics), findsOneWidget);
+              expect(find.byIcon(Icons.insights_rounded), findsOneWidget);
               expect(find.text('Analysis'), findsOneWidget);
 
               await tester.pumpWidget(Container());

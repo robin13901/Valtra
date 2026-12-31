@@ -119,7 +119,7 @@ void main() {
             }));
 
     testWidgets(
-        'home icon color uses onSurface in light theme',
+        'home icon uses primary, arrow onSurfaceVariant in light theme',
         (tester) => tester.runAsync(() async {
               await provider.createHousehold('Icon Home', personCount: 1);
               await Future.delayed(const Duration(milliseconds: 50));
@@ -145,7 +145,7 @@ void main() {
               expect(homeIcon.color, isNotNull);
               expect(
                 homeIcon.color,
-                equals(AppTheme.lightTheme.colorScheme.onSurface),
+                equals(AppTheme.lightTheme.colorScheme.primary),
               );
 
               final arrowIconFinder = find.byIcon(Icons.arrow_drop_down);
@@ -155,14 +155,14 @@ void main() {
               expect(arrowIcon.color, isNotNull);
               expect(
                 arrowIcon.color,
-                equals(AppTheme.lightTheme.colorScheme.onSurface),
+                equals(AppTheme.lightTheme.colorScheme.onSurfaceVariant),
               );
 
               await tester.pumpWidget(Container());
             }));
 
     testWidgets(
-        'home icon color uses onSurface in dark theme',
+        'home icon uses primary, arrow onSurfaceVariant in dark theme',
         (tester) => tester.runAsync(() async {
               await provider.createHousehold('Dark Icon Home', personCount: 1);
               await Future.delayed(const Duration(milliseconds: 50));
@@ -186,7 +186,7 @@ void main() {
               expect(homeIcon.color, isNotNull);
               expect(
                 homeIcon.color,
-                equals(AppTheme.darkTheme.colorScheme.onSurface),
+                equals(AppTheme.darkTheme.colorScheme.primary),
               );
 
               final arrowIconFinder = find.byIcon(Icons.arrow_drop_down);
@@ -196,7 +196,7 @@ void main() {
               expect(arrowIcon.color, isNotNull);
               expect(
                 arrowIcon.color,
-                equals(AppTheme.darkTheme.colorScheme.onSurface),
+                equals(AppTheme.darkTheme.colorScheme.onSurfaceVariant),
               );
 
               await tester.pumpWidget(Container());

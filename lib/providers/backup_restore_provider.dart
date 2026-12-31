@@ -4,22 +4,42 @@ import 'package:flutter/foundation.dart';
 
 import '../database/app_database.dart';
 import '../services/backup_restore_service.dart';
-import 'database_provider.dart';
+import '../services/file_platform.dart';
 
 /// State of the backup/restore operation.
-enum BackupRestoreState { idle, exporting, importing, validating, success, error }
+enum BackupRestoreState { idle, exporting, validating, success, error }
 
-/// Manages backup and restore operations, bridging [BackupRestoreService]
-/// to the UI layer via [ChangeNotifier].
+/// Result of [BackupRestoreProvider.restoreFromPickedFile].
+enum RestoreOutcome {
+  /// The user dismissed the file picker.
+  cancelled,
+
+  /// The file was validated and staged; it is applied at the next launch.
+  staged,
+
+  /// The picked file is not a valid Valtra backup.
+  invalidFile,
+
+  /// Staging failed for another reason (I/O …).
+  failed,
+}
+
+/// Bridges [BackupRestoreService] + [FilePlatform] to the UI.
 ///
-/// Provides loading indicators, success/error messages, and integrates
-/// with [DatabaseProvider] to reinitialize the database after import.
+/// Export creates a snapshot and opens the OS share sheet; restore picks a
+/// file, validates and stages it for the next launch (Trailblazer workflow).
 class BackupRestoreProvider extends ChangeNotifier {
   final BackupRestoreService _service;
+  final FilePlatform _filePlatform;
 
   BackupRestoreState _state = BackupRestoreState.idle;
   String? _errorMessage;
-  String? _successMessage;
+
+  BackupRestoreProvider({
+    required BackupRestoreService service,
+    FilePlatform filePlatform = const SystemFilePlatform(),
+  })  : _service = service,
+        _filePlatform = filePlatform;
 
   /// Current operation state.
   BackupRestoreState get state => _state;
@@ -27,80 +47,62 @@ class BackupRestoreProvider extends ChangeNotifier {
   /// Error message from the last failed operation, if any.
   String? get errorMessage => _errorMessage;
 
-  /// Success message from the last completed operation, if any.
-  String? get successMessage => _successMessage;
-
-  /// Whether an export or import is currently in progress.
+  /// Whether an export or restore is currently in progress.
   bool get isLoading =>
       _state == BackupRestoreState.exporting ||
-      _state == BackupRestoreState.importing;
+      _state == BackupRestoreState.validating;
 
-  BackupRestoreProvider({required BackupRestoreService service})
-      : _service = service;
-
-  /// Exports the database and saves it directly to the device.
-  Future<void> exportDatabase() async {
-    _state = BackupRestoreState.exporting;
-    _errorMessage = null;
-    _successMessage = null;
+  void _setState(BackupRestoreState state, {String? errorMessage}) {
+    _state = state;
+    _errorMessage = errorMessage;
     notifyListeners();
-
-    try {
-      await _service.exportAndSaveDatabase();
-      _state = BackupRestoreState.success;
-      _successMessage = 'Database exported successfully';
-      notifyListeners();
-    } catch (e) {
-      _state = BackupRestoreState.error;
-      _errorMessage = e.toString();
-      notifyListeners();
-    }
   }
 
-  /// Imports a database file after validation.
+  /// Creates a backup of [database] and opens the share sheet with it.
   ///
-  /// Returns `true` if the import succeeded, `false` otherwise.
-  /// Closes the old database, replaces the file, and reinitializes
-  /// via [DatabaseProvider].
-  Future<bool> importDatabase(File sourceFile, AppDatabase currentDb) async {
-    _state = BackupRestoreState.validating;
-    _errorMessage = null;
-    _successMessage = null;
-    notifyListeners();
-
+  /// Returns true when the backup file was created and handed to the sheet.
+  Future<bool> exportDatabase(AppDatabase database) async {
+    _setState(BackupRestoreState.exporting);
     try {
-      final isValid = await _service.validateBackupFile(sourceFile);
-      if (!isValid) {
-        _state = BackupRestoreState.error;
-        _errorMessage = 'Invalid backup file';
-        notifyListeners();
-        return false;
-      }
-
-      _state = BackupRestoreState.importing;
-      notifyListeners();
-
-      await _service.createSafetyBackup();
-      final newDb = await _service.replaceDatabase(currentDb, sourceFile);
-      await DatabaseProvider.instance.replaceDatabase(newDb);
-
-      _state = BackupRestoreState.success;
-      _successMessage = 'Database imported successfully';
-      notifyListeners();
+      final backupFile = await _service.createBackup(database);
+      await _filePlatform.shareFile(backupFile.path, subject: 'Valtra Backup');
+      _setState(BackupRestoreState.success);
       return true;
-    } catch (e) {
-      _state = BackupRestoreState.error;
-      _errorMessage = e.toString();
-      notifyListeners();
+    } catch (error) {
+      _setState(BackupRestoreState.error, errorMessage: error.toString());
       return false;
     }
   }
 
-  /// Resets the provider to [BackupRestoreState.idle] and clears messages.
-  void resetState() {
-    _state = BackupRestoreState.idle;
-    _errorMessage = null;
-    _successMessage = null;
-    notifyListeners();
+  /// Opens the file picker; when the user confirms via [confirmReplace], the
+  /// picked file is validated and staged for the next launch.
+  Future<RestoreOutcome> restoreFromPickedFile({
+    required Future<bool> Function() confirmReplace,
+  }) async {
+    final path = await _filePlatform.pickBackupFile();
+    if (path == null) return RestoreOutcome.cancelled;
+    if (!await confirmReplace()) return RestoreOutcome.cancelled;
+    return stageRestore(File(path));
   }
+
+  /// Validates [file] and stages it as pending restore.
+  Future<RestoreOutcome> stageRestore(File file) async {
+    _setState(BackupRestoreState.validating);
+    try {
+      final staged = await _service.stageRestore(file);
+      if (!staged) {
+        _setState(BackupRestoreState.error,
+            errorMessage: 'Invalid backup file');
+        return RestoreOutcome.invalidFile;
+      }
+      _setState(BackupRestoreState.success);
+      return RestoreOutcome.staged;
+    } catch (error) {
+      _setState(BackupRestoreState.error, errorMessage: error.toString());
+      return RestoreOutcome.failed;
+    }
+  }
+
+  /// Resets the provider to [BackupRestoreState.idle] and clears messages.
+  void resetState() => _setState(BackupRestoreState.idle);
 }

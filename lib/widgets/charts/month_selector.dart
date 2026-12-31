@@ -3,16 +3,13 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 
-/// A month navigation widget with left/right chevrons and formatted month text.
-///
-/// Replaces the duplicate `_YearNavigationHeader` from electricity/gas/water/heating screens.
-/// Defaults to current month, disables forward navigation past the current month.
+/// Month navigation: a rounded capsule with the month name centred between
+/// two round chevron buttons. Forward navigation stops at the current month.
 class MonthSelector extends StatelessWidget {
-  /// The currently selected month (day component is ignored; only year+month matter).
+  /// The currently selected month (only year + month matter).
   final DateTime selectedMonth;
 
-  /// Called when the user taps the left or right chevron.
-  /// Receives a DateTime with the first day of the newly selected month.
+  /// Called with the first day of the newly selected month.
   final ValueChanged<DateTime> onMonthChanged;
 
   /// Locale string for formatting the month name (e.g., 'de', 'en').
@@ -33,39 +30,49 @@ class MonthSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // DateFormat.yMMMM produces "April 2026" (en) or "April 2026" (de)
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final monthText = DateFormat.yMMMM(locale).format(selectedMonth);
+    final buttonStyle = IconButton.styleFrom(
+      backgroundColor: colorScheme.surface.withValues(alpha: 0.7),
+      disabledBackgroundColor: Colors.transparent,
+    );
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        IconButton(
-          icon: const Icon(Icons.chevron_left),
-          onPressed: () => onMonthChanged(
-            DateTime(selectedMonth.year, selectedMonth.month - 1, 1),
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            style: buttonStyle,
+            icon: const Icon(Icons.chevron_left),
+            onPressed: () => onMonthChanged(
+              DateTime(selectedMonth.year, selectedMonth.month - 1, 1),
+            ),
+            tooltip: l10n.previousMonth,
           ),
-          tooltip: l10n.previousMonth,
-        ),
-        Expanded(
-          child: Text(
-            monthText,
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+          Expanded(
+            child: Text(
+              monthText,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall,
+            ),
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.chevron_right),
-          onPressed: _isCurrentMonth
-              ? null
-              : () => onMonthChanged(
-                    DateTime(selectedMonth.year, selectedMonth.month + 1, 1),
-                  ),
-          tooltip: l10n.nextMonth,
-        ),
-      ],
+          IconButton(
+            style: buttonStyle,
+            icon: const Icon(Icons.chevron_right),
+            onPressed: _isCurrentMonth
+                ? null
+                : () => onMonthChanged(
+                      DateTime(selectedMonth.year, selectedMonth.month + 1, 1),
+                    ),
+            tooltip: l10n.nextMonth,
+          ),
+        ],
+      ),
     );
   }
 }

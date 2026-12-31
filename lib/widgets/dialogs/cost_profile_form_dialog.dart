@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
 import '../../database/tables.dart';
+import '../entry_sheet.dart';
 
 /// Data returned from [CostProfileFormDialog] when saved.
 class CostProfileFormData {
@@ -40,7 +41,7 @@ class CostProfileFormDialog extends StatefulWidget {
     required CostMeterType meterType,
     required int householdId,
   }) {
-    return showDialog<CostProfileFormData>(
+    return showEntrySheet<CostProfileFormData>(
       context: context,
       builder: (context) => CostProfileFormDialog(
         config: config,
@@ -100,9 +101,19 @@ class _CostProfileFormDialogState extends State<CostProfileFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editCostProfile : l10n.addCostProfile),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -180,16 +191,6 @@ class _CostProfileFormDialogState extends State<CostProfileFormDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

@@ -22,7 +22,9 @@ import '../widgets/charts/yearly_summary_card.dart';
 import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/gas_reading_form_dialog.dart';
 import '../widgets/dialogs/meter_reset_dialog.dart';
+import '../widgets/charts/chart_style.dart';
 import '../widgets/liquid_glass_widgets.dart';
+import '../widgets/reading_card.dart';
 
 /// Screen displaying gas readings with bottom navigation
 /// for switching between Analyse and Liste tabs.
@@ -72,11 +74,11 @@ class _GasScreenState extends State<GasScreen> {
             ],
           ),
           Positioned(
-            bottom: 16,
-            left: 8,
-            right: 8,
+            bottom: 0,
+            left: 0,
+            right: 0,
             child: LiquidGlassBottomNav(
-              icons: const [Icons.analytics, Icons.list],
+              icons: const [Icons.insights_rounded, Icons.format_list_bulleted_rounded],
               labels: [l10n.analysis, l10n.list],
               keys: const [
                 Key('gas_nav_analyse'),
@@ -85,6 +87,7 @@ class _GasScreenState extends State<GasScreen> {
               currentIndex: _currentTab,
               onTap: (index) => setState(() => _currentTab = index),
               rightIcon: Icons.add,
+              rightLabel: l10n.addReading,
               onRightTap: () => _addReading(context),
               rightVisibleForIndices: const {1},
             ),
@@ -140,7 +143,8 @@ class _GasScreenState extends State<GasScreen> {
     }
 
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
@@ -189,7 +193,8 @@ class _GasScreenState extends State<GasScreen> {
     }
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       children: [
         // Month navigation
         MonthSelector(
@@ -203,7 +208,7 @@ class _GasScreenState extends State<GasScreen> {
           },
           locale: locale,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // Monthly summary card
         MonthlySummaryCard(
@@ -214,61 +219,60 @@ class _GasScreenState extends State<GasScreen> {
           color: color,
           locale: locale,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Monthly bar chart (scrollable, highlighted)
-        Text(l10n.monthlyBreakdown,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 200,
-          child: MonthlyBarChart(
-            periods: monthlyData.recentMonths,
-            primaryColor: color,
-            unit: monthlyData.unit,
-            highlightMonth: analyticsProvider.selectedMonth,
-            locale: locale,
-            showCosts: _showCosts,
-            periodCosts: _showCosts ? monthlyData.periodCosts : null,
-            costUnit: _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+        StatsCard(
+          title: l10n.monthlyBreakdown,
+          child: SizedBox(
+            height: 200,
+            child: MonthlyBarChart(
+              periods: monthlyData.recentMonths,
+              primaryColor: color,
+              unit: monthlyData.unit,
+              highlightMonth: analyticsProvider.selectedMonth,
+              locale: locale,
+              showCosts: _showCosts,
+              periodCosts: _showCosts ? monthlyData.periodCosts : null,
+              costUnit: _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Year-over-year comparison (from yearlyData)
         if (yearlyData != null &&
             (yearlyData.monthlyBreakdown.isNotEmpty ||
                 (yearlyData.previousYearBreakdown != null &&
                     yearlyData.previousYearBreakdown!.isNotEmpty))) ...[
-          Text(l10n.yearOverYear,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 250,
-            child: YearComparisonChart(
-              currentYear: yearlyData.monthlyBreakdown,
-              previousYear: yearlyData.previousYearBreakdown,
-              primaryColor: color,
-              unit: yearlyData.unit,
-              locale: locale,
-              showCosts: _showCosts,
-              currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
-              previousYearCosts:
-                  _showCosts ? yearlyData.previousYearMonthlyCosts : null,
-              costUnit:
-                  _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+          StatsCard(
+            title: l10n.yearOverYear,
+            footer: ChartLegend(items: [
+              ChartLegendItem(color: color, label: l10n.currentYear),
+              ChartLegendItem(
+                color: color.withValues(alpha: 0.45),
+                label: l10n.previousYear,
+                dashPattern: const [4, 4],
+              ),
+            ]),
+            child: SizedBox(
+              height: 220,
+              child: YearComparisonChart(
+                currentYear: yearlyData.monthlyBreakdown,
+                previousYear: yearlyData.previousYearBreakdown,
+                primaryColor: color,
+                unit: yearlyData.unit,
+                locale: locale,
+                showCosts: _showCosts,
+                currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
+                previousYearCosts:
+                    _showCosts ? yearlyData.previousYearMonthlyCosts : null,
+                costUnit:
+                    _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          ChartLegend(items: [
-            ChartLegendItem(color: color, label: l10n.currentYear),
-            ChartLegendItem(
-              color: color.withValues(alpha: 0.4),
-              label: l10n.previousYear,
-              dashPattern: const [2, 4],
-            ),
-          ]),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // Yearly KPI card (independent of previous year data)
@@ -286,7 +290,7 @@ class _GasScreenState extends State<GasScreen> {
             color: color,
             locale: locale,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // All-time household chart (only if >1 household)
@@ -303,25 +307,9 @@ class _GasScreenState extends State<GasScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.local_fire_department_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noGasReadings,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.local_fire_department_outlined,
+      message: l10n.noGasReadings,
     );
   }
 
@@ -472,122 +460,27 @@ class _GasReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final locale = context.watch<LocaleProvider>().localeString;
+    final deltaText = item.delta == null
+        ? null
+        : '+${ValtraNumberFormat.consumption(item.delta!, locale)} ${l10n.cubicMeters}';
 
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.calendar_today,
-                    size: 16,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      ValtraNumberFormat.dateTime(item.timestamp, locale),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'delete') onDelete();
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.delete,
-                              color: theme.colorScheme.error,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              l10n.delete,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.local_fire_department,
-                    color: AppColors.gasColor,
-                    size: 24,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${ValtraNumberFormat.consumption(item.value, locale)} ${l10n.cubicMeters}',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (item.isReset) ...[
-                Text(
-                  l10n.newCounterStarted,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.ultraViolet,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (item.delta != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.gasConsumptionSince(
-                        ValtraNumberFormat.consumption(item.delta!, locale)),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.gasColor,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ] else if (item.delta != null)
-                Text(
-                  l10n.gasConsumptionSince(
-                      ValtraNumberFormat.consumption(item.delta!, locale)),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.gasColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                )
-              else
-                Text(
-                  l10n.firstReading,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return ReadingCard(
+      icon: Icons.local_fire_department,
+      color: AppColors.gasColor,
+      valueText:
+          '${ValtraNumberFormat.consumption(item.value, locale)} ${l10n.cubicMeters}',
+      dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+      deltaText: deltaText,
+      note: item.isReset
+          ? l10n.newCounterStarted
+          : item.delta == null
+              ? l10n.firstReading
+              : null,
+      noteColor: item.isReset ? Theme.of(context).colorScheme.primary : null,
+      noteItalic: !item.isReset && item.delta == null,
+      onTap: onTap,
+      onDelete: onDelete,
     );
   }
 }
@@ -606,90 +499,23 @@ class _InterpolatedReadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final locale = context.watch<LocaleProvider>().localeString;
+    String? note;
+    if (item.delta != null) {
+      final previousMonth =
+          DateTime(item.timestamp.year, item.timestamp.month - 1, 1);
+      final monthName = DateFormat.yMMMM(locale).format(previousMonth);
+      note =
+          '+${ValtraNumberFormat.consumption(item.delta!, locale)} $unit im $monthName';
+    }
 
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.zero,
-      color: AppColors.ultraViolet.withValues(alpha: 0.10),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.calendar_today,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ValtraNumberFormat.dateTime(item.timestamp, locale),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.ultraViolet.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    l10n.interpolated,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ultraViolet,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Divider(),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  icon,
-                  color: AppColors.ultraViolet.withValues(alpha: 0.6),
-                  size: 24,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${ValtraNumberFormat.consumption(item.value, locale)} $unit',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-            if (item.delta != null) ...[
-              const SizedBox(height: 8),
-              Builder(builder: (context) {
-                final prevMonth = DateTime(
-                    item.timestamp.year, item.timestamp.month - 1, 1);
-                final monthName = DateFormat.yMMMM(locale).format(prevMonth);
-                return Text(
-                  '+${ValtraNumberFormat.consumption(item.delta!, locale)} $unit im $monthName',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.ultraViolet.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
-                  ),
-                );
-              }),
-            ],
-          ],
-        ),
-      ),
+    return ReadingCard(
+      icon: icon,
+      color: AppColors.gasColor,
+      valueText: '${ValtraNumberFormat.consumption(item.value, locale)} $unit',
+      dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+      note: note,
+      isInterpolated: true,
     );
   }
 }

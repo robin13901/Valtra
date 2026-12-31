@@ -97,7 +97,7 @@ void main() {
                     final gradient = decoration.gradient as LinearGradient;
                     final hasUltraViolet = gradient.colors.any(
                       (c) =>
-                          c.toARGB32() == AppColors.ultraViolet.toARGB32(),
+                          c.toARGB32() == AppColors.accent.toARGB32(),
                     );
                     if (hasUltraViolet) {
                       foundGradient = true;

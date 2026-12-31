@@ -24,7 +24,9 @@ import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/meter_reset_dialog.dart';
 import '../widgets/dialogs/water_meter_form_dialog.dart';
 import '../widgets/dialogs/water_reading_form_dialog.dart';
+import '../widgets/charts/chart_style.dart';
 import '../widgets/liquid_glass_widgets.dart';
+import '../widgets/reading_card.dart';
 
 /// Screen displaying water meters with bottom navigation
 /// for switching between Analyse and Liste tabs.
@@ -74,11 +76,11 @@ class _WaterScreenState extends State<WaterScreen> {
             ],
           ),
           Positioned(
-            bottom: 16,
-            left: 8,
-            right: 8,
+            bottom: 0,
+            left: 0,
+            right: 0,
             child: LiquidGlassBottomNav(
-              icons: const [Icons.analytics, Icons.list],
+              icons: const [Icons.insights_rounded, Icons.format_list_bulleted_rounded],
               labels: [l10n.analysis, l10n.list],
               keys: const [
                 Key('water_nav_analyse'),
@@ -87,6 +89,7 @@ class _WaterScreenState extends State<WaterScreen> {
               currentIndex: _currentTab,
               onTap: (index) => setState(() => _currentTab = index),
               rightIcon: Icons.add,
+              rightLabel: l10n.addWaterMeter,
               onRightTap: () => _addMeter(context),
               rightVisibleForIndices: const {1},
             ),
@@ -173,7 +176,8 @@ class _WaterScreenState extends State<WaterScreen> {
     }
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       children: [
         // Month navigation
         MonthSelector(
@@ -187,7 +191,7 @@ class _WaterScreenState extends State<WaterScreen> {
           },
           locale: locale,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // Monthly summary card
         MonthlySummaryCard(
@@ -198,61 +202,60 @@ class _WaterScreenState extends State<WaterScreen> {
           color: color,
           locale: locale,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Monthly bar chart (scrollable, highlighted)
-        Text(l10n.monthlyBreakdown,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 200,
-          child: MonthlyBarChart(
-            periods: monthlyData.recentMonths,
-            primaryColor: color,
-            unit: monthlyData.unit,
-            highlightMonth: analyticsProvider.selectedMonth,
-            locale: locale,
-            showCosts: _showCosts,
-            periodCosts: _showCosts ? monthlyData.periodCosts : null,
-            costUnit: _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+        StatsCard(
+          title: l10n.monthlyBreakdown,
+          child: SizedBox(
+            height: 200,
+            child: MonthlyBarChart(
+              periods: monthlyData.recentMonths,
+              primaryColor: color,
+              unit: monthlyData.unit,
+              highlightMonth: analyticsProvider.selectedMonth,
+              locale: locale,
+              showCosts: _showCosts,
+              periodCosts: _showCosts ? monthlyData.periodCosts : null,
+              costUnit: _showCosts ? (monthlyData.currencySymbol ?? '\u20AC') : null,
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Year-over-year comparison (from yearlyData)
         if (yearlyData != null &&
             (yearlyData.monthlyBreakdown.isNotEmpty ||
                 (yearlyData.previousYearBreakdown != null &&
                     yearlyData.previousYearBreakdown!.isNotEmpty))) ...[
-          Text(l10n.yearOverYear,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 250,
-            child: YearComparisonChart(
-              currentYear: yearlyData.monthlyBreakdown,
-              previousYear: yearlyData.previousYearBreakdown,
-              primaryColor: color,
-              unit: yearlyData.unit,
-              locale: locale,
-              showCosts: _showCosts,
-              currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
-              previousYearCosts:
-                  _showCosts ? yearlyData.previousYearMonthlyCosts : null,
-              costUnit:
-                  _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+          StatsCard(
+            title: l10n.yearOverYear,
+            footer: ChartLegend(items: [
+              ChartLegendItem(color: color, label: l10n.currentYear),
+              ChartLegendItem(
+                color: color.withValues(alpha: 0.45),
+                label: l10n.previousYear,
+                dashPattern: const [4, 4],
+              ),
+            ]),
+            child: SizedBox(
+              height: 220,
+              child: YearComparisonChart(
+                currentYear: yearlyData.monthlyBreakdown,
+                previousYear: yearlyData.previousYearBreakdown,
+                primaryColor: color,
+                unit: yearlyData.unit,
+                locale: locale,
+                showCosts: _showCosts,
+                currentYearCosts: _showCosts ? yearlyData.monthlyCosts : null,
+                previousYearCosts:
+                    _showCosts ? yearlyData.previousYearMonthlyCosts : null,
+                costUnit:
+                    _showCosts ? (yearlyData.currencySymbol ?? '\u20AC') : null,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          ChartLegend(items: [
-            ChartLegendItem(color: color, label: l10n.currentYear),
-            ChartLegendItem(
-              color: color.withValues(alpha: 0.4),
-              label: l10n.previousYear,
-              dashPattern: const [2, 4],
-            ),
-          ]),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // Yearly KPI card (independent of previous year data)
@@ -270,7 +273,7 @@ class _WaterScreenState extends State<WaterScreen> {
             color: color,
             locale: locale,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // All-time household chart (only if >1 household)
@@ -287,25 +290,9 @@ class _WaterScreenState extends State<WaterScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.water_drop,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noWaterMeters,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.water_drop,
+      message: l10n.noWaterMeters,
     );
   }
 
@@ -327,7 +314,8 @@ class _WaterMetersList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       itemCount: meters.length,
       itemBuilder: (context, index) {
         return _WaterMeterCard(meter: meters[index]);
@@ -362,11 +350,11 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
   Color _getTypeColor(WaterMeterType type) {
     switch (type) {
       case WaterMeterType.cold:
-        return Colors.blue;
+        return AppColors.waterColor;
       case WaterMeterType.hot:
-        return Colors.red;
+        return AppColors.heatingColor;
       case WaterMeterType.other:
-        return Colors.grey;
+        return AppColors.otherColor;
     }
   }
 
@@ -391,24 +379,22 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
     final locale = context.watch<LocaleProvider>().localeString;
 
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 16),
       padding: EdgeInsets.zero,
       child: Column(
         children: [
           // Meter header
           InkWell(
             onTap: () => setState(() => _isExpanded = !_isExpanded),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
               child: Row(
                 children: [
-                  Icon(
-                    _getTypeIcon(widget.meter.type),
+                  CategoryIconBadge(
+                    icon: _getTypeIcon(widget.meter.type),
                     color: _getTypeColor(widget.meter.type),
-                    size: 32,
+                    size: 44,
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -422,23 +408,9 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _getTypeColor(widget.meter.type)
-                                    .withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                _getTypeName(l10n, widget.meter.type),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: _getTypeColor(widget.meter.type),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+                            StatusChip(
+                              label: _getTypeName(l10n, widget.meter.type),
+                              color: _getTypeColor(widget.meter.type),
                             ),
                             const SizedBox(width: 8),
                             if (readings.isNotEmpty)
@@ -501,7 +473,7 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
           ),
           // Expanded readings section
           if (_isExpanded) ...[
-            const Divider(height: 1),
+            const Divider(height: 1, indent: 14, endIndent: 14),
             provider.showInterpolatedValues
                 ? _buildDisplayItemsSection(context, l10n, displayItems)
                 : _buildReadingsSection(context, l10n, readings),
@@ -561,95 +533,28 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
               final reading = readingWithDelta.reading;
               final delta = readingWithDelta.deltaCubicMeters;
 
-              return ListTile(
-                leading: Icon(
-                  Icons.water_drop,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ReadingCard(
+                  embedded: true,
+                  icon: Icons.water_drop,
                   color: _getTypeColor(widget.meter.type),
-                ),
-                title: Text(
-                  '${ValtraNumberFormat.waterReading(reading.valueCubicMeters, locale)} m\u00B3',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+                  valueText:
+                      '${ValtraNumberFormat.waterReading(reading.valueCubicMeters, locale)} m\u00B3',
+                  dateText:
                       ValtraNumberFormat.dateTime(reading.timestamp, locale),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (reading.isReset) ...[
-                      Text(
-                        l10n.newCounterStarted,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ultraViolet,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (delta != null)
-                        Text(
-                          l10n.waterConsumptionSince(
-                              ValtraNumberFormat.waterReading(delta, locale)),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.waterColor,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                    ] else if (delta != null)
-                      Text(
-                        l10n.waterConsumptionSince(ValtraNumberFormat.waterReading(delta, locale)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.waterColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      )
-                    else
-                      Text(
-                        l10n.firstReading,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _editReading(context, reading);
-                    } else if (value == 'delete') {
-                      _deleteReading(context, reading);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.edit, size: 20),
-                          const SizedBox(width: 8),
-                          Text(l10n.edit),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            color: theme.colorScheme.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.delete,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  deltaText: delta == null
+                      ? null
+                      : '+${ValtraNumberFormat.waterReading(delta, locale)} m\u00B3',
+                  note: reading.isReset
+                      ? l10n.newCounterStarted
+                      : delta == null
+                          ? l10n.firstReading
+                          : null,
+                  noteColor: reading.isReset ? theme.colorScheme.primary : null,
+                  onTap: () => _editReading(context, reading),
+                  onEdit: () => _editReading(context, reading),
+                  onDelete: () => _deleteReading(context, reading),
                 ),
               );
             },
@@ -706,154 +611,48 @@ class _WaterMeterCardState extends State<_WaterMeterCard> {
             itemBuilder: (context, index) {
               final item = items[index];
 
-              if (item.isInterpolated) {
-                return ListTile(
-                  tileColor: AppColors.ultraViolet.withValues(alpha: 0.08),
-                  leading: Icon(
-                    Icons.water_drop,
-                    color: AppColors.ultraViolet.withValues(alpha: 0.6),
-                  ),
-                  title: Text(
-                    '${ValtraNumberFormat.waterReading(item.value, locale)} m\u00B3',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ValtraNumberFormat.dateTime(item.timestamp, locale),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: AppColors.ultraViolet.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          l10n.interpolated,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.ultraViolet,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                      if (item.delta != null)
-                        Builder(builder: (context) {
-                          final prevMonth = DateTime(
-                              item.timestamp.year, item.timestamp.month - 1, 1);
-                          final monthName = DateFormat.yMMMM(locale).format(prevMonth);
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              '+${ValtraNumberFormat.waterReading(item.delta!, locale)} m³ im $monthName',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.ultraViolet.withValues(alpha: 0.8),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
-                  ),
-                );
+              String? interpolatedNote;
+              if (item.isInterpolated && item.delta != null) {
+                final previousMonth = DateTime(
+                    item.timestamp.year, item.timestamp.month - 1, 1);
+                final monthName =
+                    DateFormat.yMMMM(locale).format(previousMonth);
+                interpolatedNote =
+                    '+${ValtraNumberFormat.waterReading(item.delta!, locale)} m\u00B3 im $monthName';
               }
 
-              return ListTile(
-                leading: Icon(
-                  Icons.water_drop,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ReadingCard(
+                  embedded: true,
+                  icon: Icons.water_drop,
                   color: _getTypeColor(widget.meter.type),
-                ),
-                title: Text(
-                  '${ValtraNumberFormat.waterReading(item.value, locale)} m\u00B3',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      ValtraNumberFormat.dateTime(item.timestamp, locale),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (item.isReset) ...[
-                      Text(
-                        l10n.newCounterStarted,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ultraViolet,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (item.delta != null)
-                        Text(
-                          l10n.waterConsumptionSince(
-                              ValtraNumberFormat.waterReading(
-                                  item.delta!, locale)),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.waterColor,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                    ] else if (item.delta != null)
-                      Text(
-                        l10n.waterConsumptionSince(ValtraNumberFormat.waterReading(item.delta!, locale)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.waterColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      )
-                    else
-                      Text(
-                        l10n.firstReading,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _editReadingById(context, item.readingId!);
-                    } else if (value == 'delete') {
-                      _deleteReadingById(context, item.readingId!);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.edit, size: 20),
-                          const SizedBox(width: 8),
-                          Text(l10n.edit),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            color: theme.colorScheme.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.delete,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  valueText:
+                      '${ValtraNumberFormat.waterReading(item.value, locale)} m\u00B3',
+                  dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+                  isInterpolated: item.isInterpolated,
+                  deltaText: item.isInterpolated || item.delta == null
+                      ? null
+                      : '+${ValtraNumberFormat.waterReading(item.delta!, locale)} m\u00B3',
+                  note: item.isInterpolated
+                      ? interpolatedNote
+                      : item.isReset
+                          ? l10n.newCounterStarted
+                          : item.delta == null
+                              ? l10n.firstReading
+                              : null,
+                  noteColor: !item.isInterpolated && item.isReset
+                      ? theme.colorScheme.primary
+                      : null,
+                  onTap: item.isInterpolated
+                      ? null
+                      : () => _editReadingById(context, item.readingId!),
+                  onEdit: item.isInterpolated
+                      ? null
+                      : () => _editReadingById(context, item.readingId!),
+                  onDelete: item.isInterpolated
+                      ? null
+                      : () => _deleteReadingById(context, item.readingId!),
                 ),
               );
             },

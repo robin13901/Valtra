@@ -398,7 +398,7 @@ void main() {
 
         // Confirm deletion in dialog - find the Delete button in the dialog
         // The dialog has Cancel and Delete buttons
-        final deleteButtons = find.widgetWithText(TextButton, 'Delete');
+        final deleteButtons = find.widgetWithText(FilledButton, 'Delete');
         await tester.tap(deleteButtons.last);
         await tester.pumpAndSettle();
 

@@ -29,13 +29,20 @@ class HouseholdsScreen extends StatelessWidget {
 
               if (households.isEmpty) {
                 return Padding(
-                  padding: EdgeInsets.only(top: liquidGlassAppBarHeight(context)),
+                  padding: EdgeInsets.only(
+                    top: liquidGlassAppBarHeight(context),
+                  ),
                   child: _buildEmptyState(context, l10n),
                 );
               }
 
               return ListView.builder(
-                padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  liquidGlassAppBarHeight(context) + 12,
+                  16,
+                  kBottomNavClearance,
+                ),
                 itemCount: households.length,
                 itemBuilder: (context, index) {
                   final household = households[index];
@@ -47,13 +54,18 @@ class HouseholdsScreen extends StatelessWidget {
               );
             },
           ),
+          Positioned(
+            right: 12,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
+            child: GlassActionButton(
+              key: const Key('right_fab'),
+              icon: Icons.add,
+              label: l10n.createHousehold,
+              onTap: () => _showCreateDialog(context),
+            ),
+          ),
           buildLiquidGlassAppBar(context, title: l10n.households),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showCreateDialog(context),
-        tooltip: l10n.createHousehold,
-        child: const Icon(Icons.add),
       ),
     );
   }
@@ -67,14 +79,20 @@ class HouseholdsScreen extends StatelessWidget {
           children: [
             Icon(
               Icons.home_outlined,
-              size: 80,
-              color: Theme.of(context).colorScheme.outline,
+              size: 48,
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.6),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               l10n.noHouseholds,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
@@ -105,10 +123,7 @@ class _HouseholdCard extends StatelessWidget {
   final Household household;
   final bool isSelected;
 
-  const _HouseholdCard({
-    required this.household,
-    required this.isSelected,
-  });
+  const _HouseholdCard({required this.household, required this.isSelected});
 
   @override
   Widget build(BuildContext context) {
@@ -116,24 +131,22 @@ class _HouseholdCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.zero,
+      color: isSelected ? colorScheme.primary.withValues(alpha: 0.10) : null,
       child: InkWell(
         onTap: () => _showEditDialog(context),
         onLongPress: () => _showDeleteConfirmation(context),
-        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor:
-                    isSelected ? colorScheme.primary : colorScheme.surfaceContainerHighest,
-                foregroundColor:
-                    isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-                child: const Icon(Icons.home),
+              CategoryIconBadge(
+                icon: Icons.home,
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,16 +154,18 @@ class _HouseholdCard extends StatelessWidget {
                     Text(
                       household.name,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: isSelected ? FontWeight.bold : null,
-                          ),
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
                     ),
                     if (household.description != null) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         household.description!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -161,6 +176,11 @@ class _HouseholdCard extends StatelessWidget {
               if (isSelected)
                 Icon(Icons.check_circle, color: colorScheme.primary),
               PopupMenuButton<String>(
+                icon: Icon(
+                  Icons.more_vert,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 onSelected: (value) {
                   switch (value) {
                     case 'edit':
@@ -199,8 +219,10 @@ class _HouseholdCard extends StatelessWidget {
                       children: [
                         Icon(Icons.delete, size: 20, color: colorScheme.error),
                         const SizedBox(width: 12),
-                        Text(l10n.delete,
-                            style: TextStyle(color: colorScheme.error)),
+                        Text(
+                          l10n.delete,
+                          style: TextStyle(color: colorScheme.error),
+                        ),
                       ],
                     ),
                   ),
@@ -218,7 +240,10 @@ class _HouseholdCard extends StatelessWidget {
   }
 
   Future<void> _showEditDialog(BuildContext context) async {
-    final result = await HouseholdFormDialog.show(context, household: household);
+    final result = await HouseholdFormDialog.show(
+      context,
+      household: household,
+    );
     if (result != null && context.mounted) {
       final provider = context.read<HouseholdProvider>();
       await provider.updateHousehold(

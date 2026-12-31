@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valtra/app_theme.dart';
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/database/daos/household_dao.dart';
 import 'package:valtra/l10n/app_localizations.dart';
@@ -61,4 +62,26 @@ Future<HouseholdProvider> createTestHouseholdProvider(AppDatabase db) async {
   final provider = HouseholdProvider(HouseholdDao(db));
   await provider.init();
   return provider;
+}
+
+/// Minimal app shell with the real Valtra theme and localizations for
+/// pumping a single widget: `MaterialApp(theme: AppTheme…, home: Scaffold)`.
+///
+/// Pass [brightness] to test the dark theme, [locale] for German strings and
+/// [wrapInScaffold] = false for widgets that build their own Scaffold.
+Widget buildThemedTestApp(
+  Widget child, {
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
+  bool wrapInScaffold = true,
+}) {
+  return MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: locale,
+    theme: brightness == Brightness.dark
+        ? AppTheme.darkTheme
+        : AppTheme.lightTheme,
+    home: wrapInScaffold ? Scaffold(body: child) : child,
+  );
 }

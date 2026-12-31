@@ -96,7 +96,7 @@ void main() {
                   .pumpWidget(wrapWithProviders(const RoomsScreen()));
               await tester.pumpAndSettle();
 
-              await tester.tap(find.byType(FloatingActionButton));
+              await tester.tap(find.byKey(const Key('right_fab')));
               await tester.pumpAndSettle();
 
               expect(find.text('Room Name'), findsOneWidget);

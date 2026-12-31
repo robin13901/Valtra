@@ -1,211 +1,185 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:valtra/database/app_database.dart';
 import 'package:valtra/providers/backup_restore_provider.dart';
-import 'package:valtra/providers/database_provider.dart';
 import 'package:valtra/services/backup_restore_service.dart';
+
+import '../helpers/backup_test_utils.dart';
 
 class MockBackupRestoreService extends Mock implements BackupRestoreService {}
 
-class MockAppDatabase extends Mock implements AppDatabase {}
-
-class FakeFile extends Fake implements File {}
-
-class FakeAppDatabase extends Fake implements AppDatabase {}
-
 void main() {
-  late MockBackupRestoreService mockService;
+  late MockBackupRestoreService service;
+  late FakeFilePlatform filePlatform;
   late BackupRestoreProvider provider;
-  late File testFile;
-  late MockAppDatabase mockDb;
+  late AppDatabase database;
+  final backupFile = File('backup.valtra');
 
   setUpAll(() {
-    registerFallbackValue(FakeFile());
-    registerFallbackValue(FakeAppDatabase());
-    // Reset DatabaseProvider to avoid leaking state between tests
-    DatabaseProvider.instance = DatabaseProvider.forTest();
-    DatabaseProvider.instance.initialize(MockAppDatabase());
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    registerFallbackValue(File('fallback'));
+    registerFallbackValue(AppDatabase(NativeDatabase.memory()));
   });
 
   setUp(() {
-    mockService = MockBackupRestoreService();
-    provider = BackupRestoreProvider(service: mockService);
-    testFile = File('test_backup.sqlite');
-    mockDb = MockAppDatabase();
+    service = MockBackupRestoreService();
+    filePlatform = FakeFilePlatform();
+    provider =
+        BackupRestoreProvider(service: service, filePlatform: filePlatform);
+    database = AppDatabase(NativeDatabase.memory());
   });
 
-  group('BackupRestoreProvider', () {
-    test('initial state is idle', () {
-      expect(provider.state, BackupRestoreState.idle);
-      expect(provider.errorMessage, isNull);
-      expect(provider.successMessage, isNull);
+  tearDown(() async {
+    provider.dispose();
+    await database.close();
+  });
+
+  List<BackupRestoreState> recordStates() {
+    final states = <BackupRestoreState>[];
+    provider.addListener(() => states.add(provider.state));
+    return states;
+  }
+
+  test('starts idle and not loading', () {
+    expect(provider.state, BackupRestoreState.idle);
+    expect(provider.isLoading, isFalse);
+    expect(provider.errorMessage, isNull);
+  });
+
+  test('defaults to the system file platform', () {
+    expect(() => BackupRestoreProvider(service: service), returnsNormally);
+  });
+
+  group('exportDatabase', () {
+    test('creates a backup and hands it to the share sheet', () async {
+      when(() => service.createBackup(any()))
+          .thenAnswer((_) async => backupFile);
+      final states = recordStates();
+
+      final exported = await provider.exportDatabase(database);
+
+      expect(exported, isTrue);
+      expect(states, [BackupRestoreState.exporting, BackupRestoreState.success]);
+      expect(filePlatform.sharedPaths, [backupFile.path]);
+      expect(filePlatform.sharedSubjects, ['Valtra Backup']);
+    });
+
+    test('reports loading while exporting', () async {
+      when(() => service.createBackup(any())).thenAnswer((_) async {
+        expect(provider.isLoading, isTrue);
+        return backupFile;
+      });
+
+      await provider.exportDatabase(database);
       expect(provider.isLoading, isFalse);
     });
 
-    group('exportDatabase', () {
-      test('sets state to exporting then success on success', () async {
-        when(() => mockService.exportAndSaveDatabase())
-            .thenAnswer((_) async {});
+    test('sets error state when the backup fails', () async {
+      when(() => service.createBackup(any()))
+          .thenThrow(const FileSystemException('disk full'));
 
-        final states = <BackupRestoreState>[];
-        provider.addListener(() => states.add(provider.state));
+      final exported = await provider.exportDatabase(database);
 
-        await provider.exportDatabase();
-
-        expect(states, contains(BackupRestoreState.exporting));
-        expect(states.last, BackupRestoreState.success);
-        expect(provider.successMessage, isNotNull);
-        expect(provider.errorMessage, isNull);
-      });
-
-      test('sets state to error on service failure', () async {
-        when(() => mockService.exportAndSaveDatabase())
-            .thenThrow(Exception('Export failed'));
-
-        await provider.exportDatabase();
-
-        expect(provider.state, BackupRestoreState.error);
-        expect(provider.errorMessage, contains('Export failed'));
-        expect(provider.successMessage, isNull);
-      });
-
-      test('isLoading is true during exporting', () async {
-        when(() => mockService.exportAndSaveDatabase()).thenAnswer((_) async {
-          expect(provider.isLoading, isTrue);
-        });
-
-        await provider.exportDatabase();
-
-        expect(provider.isLoading, isFalse);
-      });
+      expect(exported, isFalse);
+      expect(provider.state, BackupRestoreState.error);
+      expect(provider.errorMessage, contains('disk full'));
+      expect(filePlatform.sharedPaths, isEmpty);
     });
 
-    group('importDatabase', () {
-      test('validates file first', () async {
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => false);
+    test('sets error state when sharing fails', () async {
+      when(() => service.createBackup(any()))
+          .thenAnswer((_) async => backupFile);
+      filePlatform.shareError = Exception('no share target');
 
-        await provider.importDatabase(testFile, mockDb);
+      expect(await provider.exportDatabase(database), isFalse);
+      expect(provider.state, BackupRestoreState.error);
+    });
+  });
 
-        verify(() => mockService.validateBackupFile(testFile)).called(1);
-      });
+  group('restoreFromPickedFile', () {
+    test('returns cancelled when the picker is dismissed', () async {
+      var confirmAsked = false;
 
-      test('returns false and sets error for invalid files', () async {
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => false);
+      final outcome = await provider.restoreFromPickedFile(
+        confirmReplace: () async => confirmAsked = true,
+      );
 
-        final result = await provider.importDatabase(testFile, mockDb);
-
-        expect(result, isFalse);
-        expect(provider.state, BackupRestoreState.error);
-        expect(provider.errorMessage, contains('Invalid'));
-      });
-
-      test('does not call replaceDatabase for invalid files', () async {
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => false);
-
-        await provider.importDatabase(testFile, mockDb);
-
-        verifyNever(() => mockService.replaceDatabase(any(), any()));
-      });
-
-      test('sets state to importing then success for valid files', () async {
-        final newDb = MockAppDatabase();
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => true);
-        when(() => mockService.createSafetyBackup())
-            .thenAnswer((_) async => File('safety.sqlite'));
-        when(() => mockService.replaceDatabase(mockDb, testFile))
-            .thenAnswer((_) async => newDb);
-
-        final states = <BackupRestoreState>[];
-        provider.addListener(() => states.add(provider.state));
-
-        final result = await provider.importDatabase(testFile, mockDb);
-
-        expect(result, isTrue);
-        expect(states, contains(BackupRestoreState.validating));
-        expect(states, contains(BackupRestoreState.importing));
-        expect(states.last, BackupRestoreState.success);
-        expect(provider.successMessage, isNotNull);
-      });
-
-      test('returns false and sets error on service failure', () async {
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => true);
-        when(() => mockService.createSafetyBackup())
-            .thenAnswer((_) async => File('safety.sqlite'));
-        when(() => mockService.replaceDatabase(mockDb, testFile))
-            .thenThrow(Exception('Import error'));
-
-        final result = await provider.importDatabase(testFile, mockDb);
-
-        expect(result, isFalse);
-        expect(provider.state, BackupRestoreState.error);
-        expect(provider.errorMessage, contains('Import error'));
-      });
-
-      test('isLoading is true during importing', () async {
-        final newDb = MockAppDatabase();
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async => true);
-        when(() => mockService.createSafetyBackup())
-            .thenAnswer((_) async => File('safety.sqlite'));
-        when(() => mockService.replaceDatabase(mockDb, testFile))
-            .thenAnswer((_) async {
-          expect(provider.isLoading, isTrue);
-          return newDb;
-        });
-
-        await provider.importDatabase(testFile, mockDb);
-      });
-
-      test('isLoading is false during validating', () async {
-        when(() => mockService.validateBackupFile(testFile))
-            .thenAnswer((_) async {
-          expect(provider.state, BackupRestoreState.validating);
-          expect(provider.isLoading, isFalse);
-          return true;
-        });
-        final newDb = MockAppDatabase();
-        when(() => mockService.createSafetyBackup())
-            .thenAnswer((_) async => File('safety.sqlite'));
-        when(() => mockService.replaceDatabase(mockDb, testFile))
-            .thenAnswer((_) async => newDb);
-
-        await provider.importDatabase(testFile, mockDb);
-      });
+      expect(outcome, RestoreOutcome.cancelled);
+      expect(confirmAsked, isFalse);
+      verifyNever(() => service.stageRestore(any()));
     });
 
-    group('resetState', () {
-      test('returns to idle and clears messages', () async {
-        when(() => mockService.exportAndSaveDatabase())
-            .thenThrow(Exception('fail'));
-        await provider.exportDatabase();
-        expect(provider.state, BackupRestoreState.error);
-        expect(provider.errorMessage, isNotNull);
+    test('returns cancelled when the user declines the confirmation',
+        () async {
+      filePlatform.pickedPath = backupFile.path;
 
-        provider.resetState();
+      final outcome =
+          await provider.restoreFromPickedFile(confirmReplace: () async => false);
 
-        expect(provider.state, BackupRestoreState.idle);
-        expect(provider.errorMessage, isNull);
-        expect(provider.successMessage, isNull);
-      });
-
-      test('clears success message', () async {
-        when(() => mockService.exportAndSaveDatabase())
-            .thenAnswer((_) async {});
-
-        await provider.exportDatabase();
-        expect(provider.successMessage, isNotNull);
-
-        provider.resetState();
-
-        expect(provider.successMessage, isNull);
-      });
+      expect(outcome, RestoreOutcome.cancelled);
+      verifyNever(() => service.stageRestore(any()));
     });
+
+    test('stages the picked file after confirmation', () async {
+      filePlatform.pickedPath = backupFile.path;
+      when(() => service.stageRestore(any())).thenAnswer((_) async => true);
+      final states = recordStates();
+
+      final outcome =
+          await provider.restoreFromPickedFile(confirmReplace: () async => true);
+
+      expect(outcome, RestoreOutcome.staged);
+      expect(states,
+          [BackupRestoreState.validating, BackupRestoreState.success]);
+      final stagedFile =
+          verify(() => service.stageRestore(captureAny())).captured.single
+              as File;
+      expect(stagedFile.path, backupFile.path);
+    });
+  });
+
+  group('stageRestore', () {
+    test('returns invalidFile for files the service rejects', () async {
+      when(() => service.stageRestore(any())).thenAnswer((_) async => false);
+
+      final outcome = await provider.stageRestore(backupFile);
+
+      expect(outcome, RestoreOutcome.invalidFile);
+      expect(provider.state, BackupRestoreState.error);
+      expect(provider.errorMessage, 'Invalid backup file');
+    });
+
+    test('returns failed when staging throws', () async {
+      when(() => service.stageRestore(any()))
+          .thenThrow(const FileSystemException('read-only'));
+
+      final outcome = await provider.stageRestore(backupFile);
+
+      expect(outcome, RestoreOutcome.failed);
+      expect(provider.errorMessage, contains('read-only'));
+    });
+
+    test('reports loading while validating', () async {
+      when(() => service.stageRestore(any())).thenAnswer((_) async {
+        expect(provider.isLoading, isTrue);
+        return true;
+      });
+
+      await provider.stageRestore(backupFile);
+    });
+  });
+
+  test('resetState returns to idle and clears the error', () async {
+    when(() => service.stageRestore(any())).thenAnswer((_) async => false);
+    await provider.stageRestore(backupFile);
+
+    provider.resetState();
+
+    expect(provider.state, BackupRestoreState.idle);
+    expect(provider.errorMessage, isNull);
   });
 }

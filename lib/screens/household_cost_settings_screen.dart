@@ -25,13 +25,14 @@ class HouseholdCostSettingsScreen extends StatelessWidget {
       body: Stack(
         children: [
           ListView(
-            padding: EdgeInsets.fromLTRB(0, liquidGlassAppBarHeight(context) + 8, 0, 8),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              liquidGlassAppBarHeight(context) + 12,
+              16,
+              32,
+            ),
             children: CostMeterType.values
-                .map((type) => Padding(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      child: _CostMeterTypeCard(meterType: type),
-                    ))
+                .map((type) => _CostMeterTypeCard(meterType: type))
                 .toList(),
           ),
           buildLiquidGlassAppBar(context, title: l10n.costProfiles),
@@ -74,6 +75,17 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
     }
   }
 
+  Color _meterTypeColor() {
+    switch (widget.meterType) {
+      case CostMeterType.electricity:
+        return AppColors.electricityColor;
+      case CostMeterType.gas:
+        return AppColors.gasColor;
+      case CostMeterType.water:
+        return AppColors.waterColor;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -81,52 +93,60 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
     final configs = costProvider.getConfigsForMeterType(widget.meterType);
 
     return GlassCard(
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           // Header row
           InkWell(
             onTap: () => setState(() => _isExpanded = !_isExpanded),
-            child: Row(
-              children: [
-                Icon(_meterTypeIcon(), color: AppColors.ultraViolet),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _meterTypeLabel(l10n),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+              child: Row(
+                children: [
+                  CategoryIconBadge(
+                    icon: _meterTypeIcon(),
+                    color: _meterTypeColor(),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  onPressed: () => _addProfile(context, l10n, costProvider),
-                  tooltip: l10n.addCostProfile,
-                  iconSize: 20,
-                ),
-                Icon(
-                  _isExpanded ? Icons.expand_less : Icons.expand_more,
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _meterTypeLabel(l10n),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add),
+                    onPressed: () => _addProfile(context, l10n, costProvider),
+                    tooltip: l10n.addCostProfile,
+                    iconSize: 20,
+                  ),
+                  Icon(
+                    _isExpanded ? Icons.expand_less : Icons.expand_more,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
           // Expanded content
           if (_isExpanded) ...[
-            const Divider(height: 1),
+            const Divider(indent: 16, endIndent: 16),
             if (configs.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   l10n.noCostProfiles,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               )
             else
-              ...configs.map((config) => _buildProfileTile(
-                    context, l10n, config, costProvider,
-                  )),
+              ...configs.map(
+                (config) =>
+                    _buildProfileTile(context, l10n, config, costProvider),
+              ),
+            const SizedBox(height: 6),
           ],
         ],
       ),
@@ -141,11 +161,14 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
   ) {
     final dateStr =
         '${config.validFrom.day.toString().padLeft(2, '0')}.${config.validFrom.month.toString().padLeft(2, '0')}.${config.validFrom.year}';
-    final basePriceStr =
-        ValtraNumberFormat.currency(config.standingCharge, 'de');
+    final basePriceStr = ValtraNumberFormat.currency(
+      config.standingCharge,
+      'de',
+    );
     final unitPriceStr = ValtraNumberFormat.currency(config.unitPrice, 'de');
 
     return ListTile(
+      contentPadding: const EdgeInsets.only(left: 16, right: 4),
       title: Text(l10n.profileValidFrom(dateStr)),
       subtitle: Text(
         '${l10n.annualBasePrice}: \u20AC$basePriceStr \u00B7 ${l10n.unitPrice}: \u20AC$unitPriceStr/${widget.meterType == CostMeterType.water ? 'm\u00B3' : 'kWh'}',
@@ -154,6 +177,11 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           PopupMenuButton<String>(
+            icon: Icon(
+              Icons.more_vert,
+              size: 20,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             onSelected: (value) {
               if (value == 'edit') {
                 _editProfile(context, l10n, costProvider, config);
@@ -162,14 +190,8 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
               }
             },
             itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'edit',
-                child: Text(l10n.edit),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text(l10n.delete),
-              ),
+              PopupMenuItem(value: 'edit', child: Text(l10n.edit)),
+              PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
             ],
           ),
         ],
@@ -188,13 +210,15 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
       householdId: costProvider.householdId!,
     );
     if (result != null) {
-      await costProvider.addConfig(CostConfigsCompanion.insert(
-        householdId: costProvider.householdId!,
-        meterType: widget.meterType,
-        unitPrice: result.energyPrice,
-        standingCharge: Value(result.annualBasePrice),
-        validFrom: result.validFrom,
-      ));
+      await costProvider.addConfig(
+        CostConfigsCompanion.insert(
+          householdId: costProvider.householdId!,
+          meterType: widget.meterType,
+          unitPrice: result.energyPrice,
+          standingCharge: Value(result.annualBasePrice),
+          validFrom: result.validFrom,
+        ),
+      );
     }
   }
 
@@ -211,11 +235,13 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
       householdId: costProvider.householdId!,
     );
     if (result != null) {
-      await costProvider.updateConfig(config.copyWith(
-        unitPrice: result.energyPrice,
-        standingCharge: result.annualBasePrice,
-        validFrom: result.validFrom,
-      ));
+      await costProvider.updateConfig(
+        config.copyWith(
+          unitPrice: result.energyPrice,
+          standingCharge: result.annualBasePrice,
+          validFrom: result.validFrom,
+        ),
+      );
     }
   }
 
@@ -235,7 +261,11 @@ class _CostMeterTypeCardState extends State<_CostMeterTypeCard> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.cancel),
           ),
-          TextButton(
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.delete),
           ),

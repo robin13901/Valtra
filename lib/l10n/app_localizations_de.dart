@@ -887,10 +887,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get backupRestore => 'Sicherung & Wiederherstellung';
 
   @override
-  String get exportDatabase => 'Datenbank exportieren';
+  String get exportDatabase => 'Meine Daten sichern';
 
   @override
-  String get importDatabase => 'Datenbank importieren';
+  String get importDatabase => 'Aus Backup wiederherstellen';
 
   @override
   String get exportInProgress => 'Datenbank wird exportiert...';
@@ -899,24 +899,24 @@ class AppLocalizationsDe extends AppLocalizations {
   String get importInProgress => 'Datenbank wird importiert...';
 
   @override
-  String get backupExportSuccess => 'Datenbank erfolgreich exportiert';
+  String get backupExportSuccess => 'Backup bereit zum Teilen';
 
   @override
   String get importSuccess => 'Datenbank erfolgreich importiert. Neustart...';
 
   @override
-  String get importFailed => 'Import fehlgeschlagen';
+  String get importFailed => 'Wiederherstellung fehlgeschlagen';
 
   @override
-  String get importConfirmTitle => 'Datenbank ersetzen?';
+  String get importConfirmTitle => 'Alle Daten ersetzen?';
 
   @override
   String get importConfirmMessage =>
-      'Alle aktuellen Daten werden durch die importierte Sicherung ersetzt. Eine Sicherheitskopie wird automatisch erstellt. Fortfahren?';
+      'Beim nächsten Start der App werden alle aktuellen Haushalte, Zählerstände und Einstellungen DAUERHAFT durch den Inhalt dieses Backups ersetzt. Die bisherige Datenbank wird als Sicherheitskopie aufbewahrt.';
 
   @override
   String get invalidBackupFile =>
-      'Ungültige Sicherungsdatei. Bitte eine gültige Valtra-Datenbank auswählen.';
+      'Ungültige Backup-Datei. Bitte ein gültiges Valtra-Backup auswählen.';
 
   @override
   String get backupCreated => 'Sicherheitskopie erstellt';
@@ -1016,4 +1016,37 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meterChanged => 'Zählerwechsel';
+
+  @override
+  String get exportDatabaseSubtitle =>
+      'Erstellt eine teilbare Kopie aller Haushalte & Zählerstände';
+
+  @override
+  String get importDatabaseSubtitle =>
+      'Ersetzt ALLE aktuellen Daten durch eine Backup-Datei';
+
+  @override
+  String get exportFailed => 'Backup fehlgeschlagen';
+
+  @override
+  String get importConfirmAction => 'Ersetzen';
+
+  @override
+  String get restoreStagedTitle => 'Backup vorgemerkt';
+
+  @override
+  String get restoreStagedMessage =>
+      'Das Backup wird beim nächsten Start der App eingespielt.\n\nSchließe die App jetzt vollständig (über den App-Umschalter) und öffne sie erneut.';
+
+  @override
+  String get understood => 'Verstanden';
+
+  @override
+  String get projectedTotalLabel => 'Hochrechnung Jahresende';
+
+  @override
+  String get meters => 'Zähler';
+
+  @override
+  String get homeHint => 'Zum Wechseln des Haushalts die Karten wischen';
 }

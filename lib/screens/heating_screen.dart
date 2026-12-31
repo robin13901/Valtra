@@ -24,7 +24,9 @@ import '../widgets/dialogs/confirm_delete_dialog.dart';
 import '../widgets/dialogs/heating_meter_form_dialog.dart';
 import '../widgets/dialogs/heating_reading_form_dialog.dart';
 import '../widgets/dialogs/meter_reset_dialog.dart';
+import '../widgets/charts/chart_style.dart';
 import '../widgets/liquid_glass_widgets.dart';
+import '../widgets/reading_card.dart';
 
 /// Screen displaying heating meters grouped by room with bottom navigation
 /// for switching between Analyse and Liste tabs.
@@ -73,11 +75,11 @@ class _HeatingScreenState extends State<HeatingScreen> {
             ],
           ),
           Positioned(
-            bottom: 16,
-            left: 8,
-            right: 8,
+            bottom: 0,
+            left: 0,
+            right: 0,
             child: LiquidGlassBottomNav(
-              icons: const [Icons.analytics, Icons.list],
+              icons: const [Icons.insights_rounded, Icons.format_list_bulleted_rounded],
               labels: [l10n.analysis, l10n.list],
               keys: const [
                 Key('heating_nav_analyse'),
@@ -86,6 +88,7 @@ class _HeatingScreenState extends State<HeatingScreen> {
               currentIndex: _currentTab,
               onTap: (index) => setState(() => _currentTab = index),
               rightIcon: Icons.add,
+              rightLabel: l10n.addHeatingMeter,
               onRightTap: () => _addMeter(context),
               rightVisibleForIndices: const {1},
             ),
@@ -167,7 +170,8 @@ class _HeatingScreenState extends State<HeatingScreen> {
     final heaterSlices = _buildHeaterSlices(heatingProvider, selectedMonth);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       children: [
         // Month selector
         MonthSelector(
@@ -180,7 +184,7 @@ class _HeatingScreenState extends State<HeatingScreen> {
           },
           locale: locale,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // Monthly summary card
         MonthlySummaryCard(
@@ -191,62 +195,51 @@ class _HeatingScreenState extends State<HeatingScreen> {
           color: color,
           locale: locale,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Bar chart section: monthly breakdown
-        Text(l10n.monthlyBreakdown,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 200,
-          child: MonthlyBarChart(
-            periods: monthlyData.recentMonths,
-            primaryColor: color,
-            unit: monthlyData.unit,
-            highlightMonth: analyticsProvider.selectedMonth,
-            locale: locale,
-            showCosts: false,
-            periodCosts: null,
-            costUnit: null,
+        StatsCard(
+          title: l10n.monthlyBreakdown,
+          child: SizedBox(
+            height: 200,
+            child: MonthlyBarChart(
+              periods: monthlyData.recentMonths,
+              primaryColor: color,
+              unit: monthlyData.unit,
+              highlightMonth: analyticsProvider.selectedMonth,
+              locale: locale,
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
 
         // Year-over-year comparison
         if (yearlyData != null &&
             (yearlyData.monthlyBreakdown.isNotEmpty ||
                 (yearlyData.previousYearBreakdown != null &&
                     yearlyData.previousYearBreakdown!.isNotEmpty))) ...[
-          Text(l10n.yearOverYear,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 250,
-            child: YearComparisonChart(
-              currentYear: yearlyData.monthlyBreakdown,
-              previousYear: yearlyData.previousYearBreakdown,
-              primaryColor: color,
-              unit: yearlyData.unit,
-              locale: locale,
-              showCosts: false,
-              currentYearCosts: null,
-              previousYearCosts: null,
-              costUnit: null,
+          StatsCard(
+            title: l10n.yearOverYear,
+            footer: ChartLegend(items: [
+              ChartLegendItem(color: color, label: l10n.currentYear),
+              ChartLegendItem(
+                color: color.withValues(alpha: 0.45),
+                label: l10n.previousYear,
+                dashPattern: const [4, 4],
+              ),
+            ]),
+            child: SizedBox(
+              height: 220,
+              child: YearComparisonChart(
+                currentYear: yearlyData.monthlyBreakdown,
+                previousYear: yearlyData.previousYearBreakdown,
+                primaryColor: color,
+                unit: yearlyData.unit,
+                locale: locale,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          ChartLegend(items: [
-            ChartLegendItem(
-              color: color,
-              label: l10n.currentYear,
-            ),
-            ChartLegendItem(
-              color: color.withValues(alpha: 0.4),
-              label: l10n.previousYear,
-              dashPattern: const [2, 4],
-            ),
-          ]),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // Yearly KPI card (independent of previous year data)
@@ -261,7 +254,7 @@ class _HeatingScreenState extends State<HeatingScreen> {
             color: color,
             locale: locale,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // All-time household chart (only if >1 household)
@@ -272,31 +265,32 @@ class _HeatingScreenState extends State<HeatingScreen> {
             locale: locale,
             selectedMonth: analyticsProvider.selectedMonth,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
 
         // Per-heater distribution section
         if (heaterSlices.isNotEmpty) ...[
-          Text(l10n.consumptionByRoomTitle,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 250,
-            child: ConsumptionPieChart(
-              slices: heaterSlices,
-              unit: 'units',
-              locale: locale,
+          StatsCard(
+            title: l10n.consumptionByRoomTitle,
+            footer: Column(
+              children: heaterSlices.map((slice) {
+                if (slice.value == 0) return const SizedBox.shrink();
+                return _HeaterBreakdownItem(
+                  roomName: slice.label,
+                  percentage: slice.percentage,
+                  color: slice.color,
+                );
+              }).toList(),
+            ),
+            child: SizedBox(
+              height: 220,
+              child: ConsumptionPieChart(
+                slices: heaterSlices,
+                unit: 'units',
+                locale: locale,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          ...heaterSlices.map((slice) {
-            if (slice.value == 0) return const SizedBox.shrink();
-            return _HeaterBreakdownItem(
-              roomName: slice.label,
-              percentage: slice.percentage,
-              color: slice.color,
-            );
-          }),
         ],
       ],
     );
@@ -350,25 +344,9 @@ class _HeatingScreenState extends State<HeatingScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.thermostat_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.noHeatingMeters,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ),
+    return EmptyListHint(
+      icon: Icons.thermostat_outlined,
+      message: l10n.noHeatingMeters,
     );
   }
 
@@ -428,7 +406,7 @@ class _HeaterBreakdownItem extends StatelessWidget {
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       leading: Container(
         width: 12,
         height: 12,
@@ -456,7 +434,8 @@ class _HeatingMetersByRoom extends StatelessWidget {
     final roomNames = metersByRoom.keys.toList()..sort();
 
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, liquidGlassAppBarHeight(context) + 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+          16, liquidGlassAppBarHeight(context) + 12, 16, kBottomNavClearance),
       itemCount: roomNames.length,
       itemBuilder: (context, index) {
         final roomName = roomNames[index];
@@ -481,27 +460,27 @@ class _RoomSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
           child: Row(
             children: [
               Icon(
                 Icons.meeting_room,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
+                size: 16,
+                color: theme.colorScheme.primary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Text(
                 roomName,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
         ...meters.map((mwr) => _HeatingMeterCard(meterWithRoom: mwr)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ],
     );
   }
@@ -532,25 +511,22 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
     final locale = context.watch<LocaleProvider>().localeString;
 
     return GlassCard(
-      margin: const EdgeInsets.only(bottom: 16),
       padding: EdgeInsets.zero,
       child: Column(
         children: [
           // Meter header
           InkWell(
             onTap: () => setState(() => _isExpanded = !_isExpanded),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(12)),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.thermostat,
+                  const CategoryIconBadge(
+                    icon: Icons.thermostat,
                     color: AppColors.heatingColor,
-                    size: 32,
+                    size: 44,
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -626,7 +602,7 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
           ),
           // Expanded readings section
           if (_isExpanded) ...[
-            const Divider(height: 1),
+            const Divider(height: 1, indent: 14, endIndent: 14),
             provider.showInterpolatedValues
                 ? _buildDisplayItemsSection(context, l10n, displayItems)
                 : _buildReadingsSection(context, l10n, readings),
@@ -687,98 +663,28 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
               final reading = readingWithDelta.reading;
               final delta = readingWithDelta.delta;
 
-              return ListTile(
-                leading: const Icon(
-                  Icons.thermostat,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ReadingCard(
+                  embedded: true,
+                  icon: Icons.thermostat,
                   color: AppColors.heatingColor,
-                ),
-                title: Text(
-                  ValtraNumberFormat.consumption(reading.value, locale),
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+                  valueText:
+                      ValtraNumberFormat.consumption(reading.value, locale),
+                  dateText:
                       ValtraNumberFormat.dateTime(reading.timestamp, locale),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (reading.isReset) ...[
-                      Text(
-                        l10n.newCounterStarted,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ultraViolet,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (delta != null)
-                        Text(
-                          l10n.heatingConsumptionSince(
-                              ValtraNumberFormat.consumption(delta, locale)),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.heatingColor,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                    ] else if (delta != null)
-                      Text(
-                        l10n.heatingConsumptionSince(
-                            ValtraNumberFormat.consumption(delta, locale)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.heatingColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      )
-                    else
-                      Text(
-                        l10n.firstReading,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color:
-                              theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _editReading(context, reading);
-                    } else if (value == 'delete') {
-                      _deleteReading(context, reading);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.edit, size: 20),
-                          const SizedBox(width: 8),
-                          Text(l10n.edit),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            color: theme.colorScheme.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.delete,
-                            style: TextStyle(
-                                color: theme.colorScheme.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  deltaText: delta == null
+                      ? null
+                      : '+${ValtraNumberFormat.consumption(delta, locale)}',
+                  note: reading.isReset
+                      ? l10n.newCounterStarted
+                      : delta == null
+                          ? l10n.firstReading
+                          : null,
+                  noteColor: reading.isReset ? theme.colorScheme.primary : null,
+                  onTap: () => _editReading(context, reading),
+                  onEdit: () => _editReading(context, reading),
+                  onDelete: () => _deleteReading(context, reading),
                 ),
               );
             },
@@ -835,155 +741,47 @@ class _HeatingMeterCardState extends State<_HeatingMeterCard> {
             itemBuilder: (context, index) {
               final item = items[index];
 
-              if (item.isInterpolated) {
-                return ListTile(
-                  tileColor: AppColors.ultraViolet.withValues(alpha: 0.08),
-                  leading: Icon(
-                    Icons.thermostat,
-                    color: AppColors.ultraViolet.withValues(alpha: 0.6),
-                  ),
-                  title: Text(
-                    ValtraNumberFormat.consumption(item.value, locale),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ValtraNumberFormat.dateTime(item.timestamp, locale),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: AppColors.ultraViolet.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          l10n.interpolated,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.ultraViolet,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                      if (item.delta != null)
-                        Builder(builder: (context) {
-                          final prevMonth = DateTime(
-                              item.timestamp.year, item.timestamp.month - 1, 1);
-                          final monthName = DateFormat.yMMMM(locale).format(prevMonth);
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              '+${ValtraNumberFormat.consumption(item.delta!, locale)} im $monthName',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.ultraViolet.withValues(alpha: 0.8),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
-                  ),
-                );
+              String? interpolatedNote;
+              if (item.isInterpolated && item.delta != null) {
+                final previousMonth = DateTime(
+                    item.timestamp.year, item.timestamp.month - 1, 1);
+                final monthName =
+                    DateFormat.yMMMM(locale).format(previousMonth);
+                interpolatedNote =
+                    '+${ValtraNumberFormat.consumption(item.delta!, locale)} im $monthName';
               }
 
-              return ListTile(
-                leading: const Icon(
-                  Icons.thermostat,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ReadingCard(
+                  embedded: true,
+                  icon: Icons.thermostat,
                   color: AppColors.heatingColor,
-                ),
-                title: Text(
-                  ValtraNumberFormat.consumption(item.value, locale),
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      ValtraNumberFormat.dateTime(item.timestamp, locale),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (item.isReset) ...[
-                      Text(
-                        l10n.newCounterStarted,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ultraViolet,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (item.delta != null)
-                        Text(
-                          l10n.heatingConsumptionSince(
-                              ValtraNumberFormat.consumption(
-                                  item.delta!, locale)),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.heatingColor,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                    ] else if (item.delta != null)
-                      Text(
-                        l10n.heatingConsumptionSince(
-                            ValtraNumberFormat.consumption(item.delta!, locale)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.heatingColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      )
-                    else
-                      Text(
-                        l10n.firstReading,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _editReadingById(context, item.readingId!);
-                    } else if (value == 'delete') {
-                      _deleteReadingById(context, item.readingId!);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.edit, size: 20),
-                          const SizedBox(width: 8),
-                          Text(l10n.edit),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            color: theme.colorScheme.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.delete,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  valueText: ValtraNumberFormat.consumption(item.value, locale),
+                  dateText: ValtraNumberFormat.dateTime(item.timestamp, locale),
+                  isInterpolated: item.isInterpolated,
+                  deltaText: item.isInterpolated || item.delta == null
+                      ? null
+                      : '+${ValtraNumberFormat.consumption(item.delta!, locale)}',
+                  note: item.isInterpolated
+                      ? interpolatedNote
+                      : item.isReset
+                          ? l10n.newCounterStarted
+                          : item.delta == null
+                              ? l10n.firstReading
+                              : null,
+                  noteColor: !item.isInterpolated && item.isReset
+                      ? theme.colorScheme.primary
+                      : null,
+                  onTap: item.isInterpolated
+                      ? null
+                      : () => _editReadingById(context, item.readingId!),
+                  onEdit: item.isInterpolated
+                      ? null
+                      : () => _editReadingById(context, item.readingId!),
+                  onDelete: item.isInterpolated
+                      ? null
+                      : () => _deleteReadingById(context, item.readingId!),
                 ),
               );
             },

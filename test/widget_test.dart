@@ -19,12 +19,12 @@ void main() {
   group('AppTheme', () {
     test('lightTheme has correct primary color', () {
       final theme = AppTheme.lightTheme;
-      expect(theme.colorScheme.primary, AppColors.ultraViolet);
+      expect(theme.colorScheme.primary, AppColors.accent);
     });
 
     test('darkTheme has correct primary color', () {
       final theme = AppTheme.darkTheme;
-      expect(theme.colorScheme.primary, AppColors.ultraViolet);
+      expect(theme.colorScheme.primary, AppColors.accentLight);
     });
 
     test('lightTheme has correct brightness', () {
@@ -188,7 +188,7 @@ void main() {
       await tester.pumpWidget(buildHomeScreen());
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.settings), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
     });
 
     testWidgets('HouseholdSelector is in AppBar', (tester) async {

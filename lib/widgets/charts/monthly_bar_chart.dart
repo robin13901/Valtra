@@ -2,11 +2,16 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../../services/interpolation/models.dart';
 import '../../services/number_format_service.dart';
-import 'chart_axis_style.dart';
+import 'chart_style.dart';
 
+/// One rounded bar per month in the category colour.
+///
+/// The [highlightMonth] bar is drawn in full colour, the others slightly
+/// dimmed; extrapolated / future months are drawn faint. With more than
+/// [visibleBars] months the bar area scrolls horizontally while the value
+/// labels stay fixed on the left.
 class MonthlyBarChart extends StatefulWidget {
   final List<PeriodConsumption> periods;
   final Color primaryColor;
@@ -46,6 +51,9 @@ class MonthlyBarChart extends StatefulWidget {
 class _MonthlyBarChartState extends State<MonthlyBarChart> {
   late final ScrollController _scrollController;
 
+  static const double _scrollingBarWidth = 16;
+  static const double _scrollingSlotWidth = 34;
+
   @override
   void initState() {
     super.initState();
@@ -59,61 +67,88 @@ class _MonthlyBarChartState extends State<MonthlyBarChart> {
     super.dispose();
   }
 
+  bool _isHighlighted(PeriodConsumption period) =>
+      widget.highlightMonth != null &&
+      period.periodStart.year == widget.highlightMonth!.year &&
+      period.periodStart.month == widget.highlightMonth!.month;
+
   void _scrollToHighlight() {
     if (widget.highlightMonth == null || widget.periods.isEmpty) return;
-    final index = widget.periods.indexWhere((p) =>
-        p.periodStart.year == widget.highlightMonth!.year &&
-        p.periodStart.month == widget.highlightMonth!.month);
-    if (index < 0) return;
-
-    final barWidth = _barWidth;
-    final spacing = _barSpacing;
-    final targetOffset = (index * (barWidth + spacing)) - (barWidth * 2);
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(
-        targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
-      );
-    }
+    final index = widget.periods.indexWhere(_isHighlighted);
+    if (index < 0 || !_scrollController.hasClients) return;
+    final targetOffset = (index - 2) * _scrollingSlotWidth;
+    _scrollController.jumpTo(
+      targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
+    );
   }
 
-  double get _barWidth => 24.0;
-  double get _barSpacing => 12.0;
+  double _valueAt(int index) {
+    final costs = widget.periodCosts;
+    if (widget.showCosts &&
+        costs != null &&
+        index < costs.length &&
+        costs[index] != null) {
+      return costs[index]!;
+    }
+    return widget.periods[index].consumption;
+  }
+
+  AxisScale get _scale {
+    var maximum = 0.0;
+    for (var index = 0; index < widget.periods.length; index++) {
+      final value = _valueAt(index);
+      if (value > maximum) maximum = value;
+    }
+    return niceAxisScale(dataMinimum: 0, dataMaximum: maximum);
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.periods.isEmpty) {
-      return Center(child: Text(AppLocalizations.of(context)!.noData));
-    }
+    final style = ChartStyle.of(context);
+    if (widget.periods.isEmpty) return style.emptyPlaceholder();
+    final scale = _scale;
 
-    // If all bars fit, don't scroll -- just render normally
     if (widget.periods.length <= widget.visibleBars) {
-      return BarChart(
-        _buildBarChartData(context, useInternalTitles: true),
-        swapAnimationDuration: const Duration(milliseconds: 300),
-      );
+      return LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth - ChartStyle.leftAxisReservedSize
+            : 300.0;
+        return BarChart(
+          _buildData(
+            style,
+            scale,
+            barWidth: ChartStyle.barWidth(width, widget.periods.length),
+            showLeftTitles: true,
+          ),
+          swapAnimationDuration: const Duration(milliseconds: 300),
+        );
+      });
     }
 
-    // AXIS-03: Fixed Y-axis labels + scrollable chart area
+    // Fixed value labels + horizontally scrolling bar area.
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Fixed Y-axis labels column
         SizedBox(
-          width: 52,
+          width: ChartStyle.leftAxisReservedSize,
           child: BarChart(
-            _buildYAxisOnlyData(context),
+            _buildAxisOnlyData(style, scale),
             swapAnimationDuration: Duration.zero,
           ),
         ),
-        // Scrollable chart area
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             controller: _scrollController,
             child: SizedBox(
-              width: _calculateChartWidth(),
+              width: widget.periods.length * _scrollingSlotWidth,
               child: BarChart(
-                _buildBarChartData(context, useInternalTitles: false),
+                _buildData(
+                  style,
+                  scale,
+                  barWidth: _scrollingBarWidth,
+                  showLeftTitles: false,
+                ),
                 swapAnimationDuration: const Duration(milliseconds: 300),
               ),
             ),
@@ -123,173 +158,97 @@ class _MonthlyBarChartState extends State<MonthlyBarChart> {
     );
   }
 
-  double _calculateChartWidth() {
-    return widget.periods.length * (_barWidth + _barSpacing) + _barSpacing;
-  }
-
-  BarChartGroupData _buildBarGroup(int index, BuildContext context) {
-    final period = widget.periods[index];
-    final isHighlighted = widget.highlightMonth != null &&
-        period.periodStart.year == widget.highlightMonth!.year &&
-        period.periodStart.month == widget.highlightMonth!.month;
-    final isExtrapolated = period.isExtrapolated;
+  Color _barColor(PeriodConsumption period) {
     final now = DateTime.now();
     final isFuture =
         period.periodStart.isAfter(DateTime(now.year, now.month, 1));
-
-    // Get the bar value (cost or consumption)
-    final double barValue;
-    if (widget.showCosts &&
-        widget.periodCosts != null &&
-        index < widget.periodCosts!.length &&
-        widget.periodCosts![index] != null) {
-      barValue = widget.periodCosts![index]!;
-    } else {
-      barValue = period.consumption;
+    if (_isHighlighted(period)) return widget.primaryColor;
+    if (period.isExtrapolated || isFuture) {
+      return widget.primaryColor.withValues(alpha: ChartStyle.partialAlpha);
     }
+    if (widget.highlightMonth == null) return widget.primaryColor;
+    return widget.primaryColor.withValues(alpha: ChartStyle.dimmedAlpha);
+  }
 
-    // Dimmer non-selected bars, strong highlight for selected
-    final double alpha;
-    if (isHighlighted) {
-      alpha = 1.0;
-    } else if (isExtrapolated || isFuture) {
-      alpha = 0.25;
-    } else {
-      alpha = 0.5;
-    }
-
-    return BarChartGroupData(
-      x: index,
-      showingTooltipIndicators: isHighlighted ? [0] : [],
-      barRods: [
-        BarChartRodData(
-          toY: barValue,
-          color: widget.primaryColor.withValues(alpha: alpha),
-          width: _barWidth,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          backDrawRodData: isHighlighted
-              ? BackgroundBarChartRodData(
-                  show: true,
-                  toY: barValue,
-                  color: widget.primaryColor.withValues(alpha: 0.4),
-                )
-              : BackgroundBarChartRodData(show: false),
-        ),
+  BarChartData _buildData(
+    ChartStyle style,
+    AxisScale scale, {
+    required double barWidth,
+    required bool showLeftTitles,
+  }) {
+    final showYearInLabel = widget.periods.length > 12;
+    return BarChartData(
+      minY: scale.minimum,
+      maxY: scale.maximum,
+      alignment: BarChartAlignment.spaceAround,
+      borderData: style.noBorder,
+      gridData: style.horizontalGrid(scale),
+      titlesData: style.titles(
+        left: showLeftTitles
+            ? style.leftValueTitles(scale, widget.locale)
+            : ChartStyle.hiddenTitles,
+        bottom: style.bottomTitles((index) {
+          if (index < 0 || index >= widget.periods.length) return null;
+          final periodStart = widget.periods[index].periodStart;
+          if (!showYearInLabel &&
+              widget.periods.length > 6 &&
+              index.isOdd &&
+              !_isHighlighted(widget.periods[index])) {
+            return null;
+          }
+          return DateFormat.MMM(widget.locale).format(periodStart);
+        }),
+      ),
+      barTouchData: style.barTouch((index) {
+        final period = widget.periods[index];
+        final displayUnit = widget.showCosts && widget.costUnit != null
+            ? widget.costUnit!
+            : widget.unit;
+        final monthName =
+            DateFormat.yMMM(widget.locale).format(period.periodStart);
+        return '$monthName\n'
+            '${ValtraNumberFormat.consumption(_valueAt(index), widget.locale)} '
+            '$displayUnit';
+      }),
+      barGroups: [
+        for (var index = 0; index < widget.periods.length; index++)
+          BarChartGroupData(
+            x: index,
+            barRods: [
+              BarChartRodData(
+                toY: _valueAt(index),
+                width: barWidth,
+                borderRadius: ChartStyle.rodBorderRadius,
+                color: _barColor(widget.periods[index]),
+              ),
+            ],
+          ),
       ],
     );
   }
 
-  BarChartData _buildBarChartData(
-      BuildContext context, {required bool useInternalTitles}) {
-    final groups = List.generate(
-      widget.periods.length,
-      (i) => _buildBarGroup(i, context),
-    );
-
+  BarChartData _buildAxisOnlyData(ChartStyle style, AxisScale scale) {
     return BarChartData(
-      barGroups: groups,
-      alignment: BarChartAlignment.spaceEvenly,
-      maxY: _calculateMaxY(),
-      titlesData: FlTitlesData(
-        topTitles: ChartAxisStyle.hiddenTitles,
-        rightTitles: ChartAxisStyle.hiddenTitles,
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 30,
-            getTitlesWidget: (value, meta) {
-              final index = value.toInt();
-              if (index < 0 || index >= widget.periods.length) {
-                return const SizedBox.shrink();
-              }
-              final monthName = DateFormat.MMM(widget.locale)
-                  .format(widget.periods[index].periodStart);
-              return SideTitleWidget(
-                axisSide: meta.axisSide,
-                child: Text(monthName,
-                    style: Theme.of(context).textTheme.bodySmall),
-              );
-            },
-          ),
-        ),
-        leftTitles: useInternalTitles
-            ? ChartAxisStyle.leftTitles(context: context)
-            : const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-      ),
-      gridData: ChartAxisStyle.gridData(context),
-      borderData: ChartAxisStyle.borderData(context),
-      barTouchData: _buildTouchData(context),
-    );
-  }
-
-  BarChartData _buildYAxisOnlyData(BuildContext context) {
-    return BarChartData(
+      minY: scale.minimum,
+      maxY: scale.maximum,
       barGroups: [
         BarChartGroupData(x: 0, barRods: [
           BarChartRodData(toY: 0, color: Colors.transparent, width: 0),
         ]),
       ],
-      maxY: _calculateMaxY(),
-      titlesData: FlTitlesData(
-        topTitles: ChartAxisStyle.hiddenTitles,
-        rightTitles: ChartAxisStyle.hiddenTitles,
-        bottomTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: true, reservedSize: 30),
+      titlesData: style.titles(
+        left: style.leftValueTitles(scale, widget.locale),
+        bottom: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            reservedSize: ChartStyle.bottomAxisReservedSize,
+            getTitlesWidget: (value, meta) => const SizedBox.shrink(),
+          ),
         ),
-        leftTitles: ChartAxisStyle.leftTitles(context: context),
       ),
       gridData: const FlGridData(show: false),
-      borderData: FlBorderData(show: false),
+      borderData: style.noBorder,
       barTouchData: BarTouchData(enabled: false),
     );
-  }
-
-  BarTouchData _buildTouchData(BuildContext context) {
-    final displayUnit =
-        widget.showCosts && widget.costUnit != null ? widget.costUnit! : widget.unit;
-    return BarTouchData(
-      touchTooltipData: BarTouchTooltipData(
-        tooltipPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        tooltipMargin: 6,
-        getTooltipItem: (group, groupIndex, rod, rodIndex) {
-          final period = widget.periods[group.x.toInt()];
-          final isHighlighted = widget.highlightMonth != null &&
-              period.periodStart.year == widget.highlightMonth!.year &&
-              period.periodStart.month == widget.highlightMonth!.month;
-          if (isHighlighted) {
-            final monthName =
-                DateFormat.MMM(widget.locale).format(period.periodStart);
-            return BarTooltipItem(
-              '$monthName\n${ValtraNumberFormat.consumption(rod.toY, widget.locale)} $displayUnit',
-              TextStyle(
-                  color: widget.primaryColor, fontWeight: FontWeight.bold, fontSize: 11),
-            );
-          }
-          final monthName =
-              DateFormat.yMMM(widget.locale).format(period.periodStart);
-          return BarTooltipItem(
-            '$monthName\n${ValtraNumberFormat.consumption(rod.toY, widget.locale)} $displayUnit',
-            TextStyle(
-                color: widget.primaryColor, fontWeight: FontWeight.bold),
-          );
-        },
-      ),
-    );
-  }
-
-  double _calculateMaxY() {
-    if (widget.periods.isEmpty) return 1.0;
-    final values = widget.periods.asMap().entries.map((entry) {
-      final i = entry.key;
-      if (widget.showCosts &&
-          widget.periodCosts != null &&
-          i < widget.periodCosts!.length &&
-          widget.periodCosts![i] != null) {
-        return widget.periodCosts![i]!;
-      }
-      return entry.value.consumption;
-    });
-    final maxVal = values.reduce((a, b) => a > b ? a : b);
-    return maxVal > 0 ? maxVal * 1.2 : 1.0;
   }
 }

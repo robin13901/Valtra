@@ -1,16 +1,26 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valtra/database/app_database.dart';
 import 'package:valtra/l10n/app_localizations.dart';
 import 'package:valtra/providers/backup_restore_provider.dart';
 import 'package:valtra/providers/interpolation_settings_provider.dart';
 import 'package:valtra/providers/locale_provider.dart';
 import 'package:valtra/providers/theme_provider.dart';
 import 'package:valtra/screens/settings_screen.dart';
+import 'package:valtra/services/backup_restore_service.dart';
+
+import '../helpers/backup_test_utils.dart';
+import '../helpers/test_database.dart';
 
 class MockBackupRestoreProvider extends Mock implements BackupRestoreProvider {}
+
+class MockBackupRestoreService extends Mock implements BackupRestoreService {}
 
 class MockLocaleProvider extends ChangeNotifier implements LocaleProvider {
   String _localeString = 'en';
@@ -32,13 +42,22 @@ void main() {
   late InterpolationSettingsProvider settingsProvider;
   late MockBackupRestoreProvider backupRestoreProvider;
   late MockLocaleProvider localeProvider;
+  late AppDatabase database;
 
   setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    registerFallbackValue(File('fallback'));
+    registerFallbackValue(createTestDatabase());
+  });
+
+  tearDown(() async {
+    await database.close();
   });
 
   Widget buildSettingsScreen({ThemeMode? initialTheme}) {
     return MultiProvider(
       providers: [
+        Provider<AppDatabase>.value(value: database),
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<InterpolationSettingsProvider>.value(
           value: settingsProvider,
@@ -68,8 +87,8 @@ void main() {
     when(() => backupRestoreProvider.state).thenReturn(BackupRestoreState.idle);
     when(() => backupRestoreProvider.isLoading).thenReturn(false);
     when(() => backupRestoreProvider.errorMessage).thenReturn(null);
-    when(() => backupRestoreProvider.successMessage).thenReturn(null);
     localeProvider = MockLocaleProvider();
+    database = createTestDatabase();
   });
 
   group('SettingsScreen', () {
@@ -85,7 +104,7 @@ void main() {
         await tester.pumpWidget(buildSettingsScreen());
         await tester.pumpAndSettle();
 
-        expect(find.text('Appearance'), findsOneWidget);
+        expect(find.text('APPEARANCE'), findsOneWidget);
       });
 
       testWidgets('shows Theme label', (tester) async {
@@ -119,7 +138,7 @@ void main() {
         await tester.pumpWidget(buildSettingsScreen());
         await tester.pumpAndSettle();
 
-        expect(find.text('Language'), findsOneWidget);
+        expect(find.text('LANGUAGE'), findsOneWidget);
       });
 
       testWidgets('shows language SegmentedButton', (tester) async {
@@ -144,7 +163,7 @@ void main() {
         await tester.pumpWidget(buildSettingsScreen());
         await tester.pumpAndSettle();
 
-        expect(find.text('Meter Settings'), findsOneWidget);
+        expect(find.text('METER SETTINGS'), findsOneWidget);
       });
 
       testWidgets('shows gas conversion factor label', (tester) async {
@@ -167,13 +186,13 @@ void main() {
 
         // Scroll down to reveal About section past the new cost config section
         await tester.scrollUntilVisible(
-          find.text('About'),
+          find.text('ABOUT'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('About'), findsOneWidget);
+        expect(find.text('ABOUT'), findsOneWidget);
       });
 
       testWidgets('shows Version label', (tester) async {
@@ -324,42 +343,42 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Backup & Restore'),
+          find.text('BACKUP & RESTORE'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Backup & Restore'), findsOneWidget);
+        expect(find.text('BACKUP & RESTORE'), findsOneWidget);
       });
 
-      testWidgets('shows Export Database list tile', (tester) async {
+      testWidgets('shows export list tile', (tester) async {
         await tester.pumpWidget(buildSettingsScreen());
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Export Database'),
+          find.text('Back up my data'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Export Database'), findsOneWidget);
+        expect(find.text('Back up my data'), findsOneWidget);
         expect(find.byIcon(Icons.upload_file), findsOneWidget);
       });
 
-      testWidgets('shows Import Database list tile', (tester) async {
+      testWidgets('shows restore list tile', (tester) async {
         await tester.pumpWidget(buildSettingsScreen());
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Import Database'),
+          find.text('Restore from backup'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Import Database'), findsOneWidget);
+        expect(find.text('Restore from backup'), findsOneWidget);
         expect(find.byIcon(Icons.download_rounded), findsOneWidget);
       });
 
@@ -387,27 +406,6 @@ void main() {
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
       });
 
-      testWidgets('import button shows loading indicator when importing',
-          (tester) async {
-        when(() => backupRestoreProvider.state)
-            .thenReturn(BackupRestoreState.importing);
-        when(() => backupRestoreProvider.isLoading).thenReturn(true);
-
-        await tester.pumpWidget(buildSettingsScreen());
-        await tester.pump(const Duration(milliseconds: 100));
-
-        for (var i = 0; i < 5; i++) {
-          await tester.drag(
-            find.byType(ListView),
-            const Offset(0, -300),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-
-        expect(find.text('Importing database...'), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      });
-
       testWidgets('shows validating text when validating', (tester) async {
         when(() => backupRestoreProvider.state)
             .thenReturn(BackupRestoreState.validating);
@@ -424,7 +422,147 @@ void main() {
         }
 
         expect(find.text('Validating file...'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
       });
+    });
+  });
+
+  group('backup & restore interactions', () {
+    late MockBackupRestoreService service;
+    late FakeFilePlatform filePlatform;
+
+    setUp(() {
+      service = MockBackupRestoreService();
+      filePlatform = FakeFilePlatform();
+      backupRestoreProvider = MockBackupRestoreProvider();
+    });
+
+    Future<void> pumpWithRealProvider(WidgetTester tester) async {
+      final realProvider =
+          BackupRestoreProvider(service: service, filePlatform: filePlatform);
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: database),
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<InterpolationSettingsProvider>.value(
+            value: settingsProvider,
+          ),
+          ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
+          ChangeNotifierProvider<BackupRestoreProvider>.value(
+            value: realProvider,
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const SettingsScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Restore from backup'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('export shares the backup and confirms with a snackbar',
+        (tester) async {
+      when(() => service.createBackup(any()))
+          .thenAnswer((_) async => File('valtra_backup.valtra'));
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Back up my data'));
+      await tester.pumpAndSettle();
+
+      expect(filePlatform.sharedPaths, ['valtra_backup.valtra']);
+      expect(find.text('Backup ready to share'), findsOneWidget);
+    });
+
+    testWidgets('failed export shows an error snackbar', (tester) async {
+      when(() => service.createBackup(any()))
+          .thenThrow(const FileSystemException('full'));
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Back up my data'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Backup failed'), findsOneWidget);
+    });
+
+    testWidgets('restore: cancelled picker does nothing', (tester) async {
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+
+      expect(filePlatform.pickCount, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('restore: declining the confirmation stages nothing',
+        (tester) async {
+      filePlatform.pickedPath = 'backup.valtra';
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace all data?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      verifyNever(() => service.stageRestore(any()));
+    });
+
+    testWidgets('restore: confirmed valid file shows the restart dialog',
+        (tester) async {
+      filePlatform.pickedPath = 'backup.valtra';
+      when(() => service.stageRestore(any())).thenAnswer((_) async => true);
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Backup scheduled'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backup scheduled'), findsNothing);
+    });
+
+    testWidgets('restore: invalid file shows a snackbar', (tester) async {
+      filePlatform.pickedPath = 'photo.jpg';
+      when(() => service.stageRestore(any())).thenAnswer((_) async => false);
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Invalid backup file. Please select a valid Valtra backup.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('restore: staging error shows a failure snackbar',
+        (tester) async {
+      filePlatform.pickedPath = 'backup.valtra';
+      when(() => service.stageRestore(any()))
+          .thenThrow(const FileSystemException('read-only'));
+      await pumpWithRealProvider(tester);
+
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Restore failed'), findsOneWidget);
     });
   });
 
@@ -480,8 +618,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Should be on settings screen
-      expect(find.text('Appearance'), findsOneWidget);
-      expect(find.text('Meter Settings'), findsOneWidget);
+      expect(find.text('APPEARANCE'), findsOneWidget);
+      expect(find.text('METER SETTINGS'), findsOneWidget);
     });
   });
 }

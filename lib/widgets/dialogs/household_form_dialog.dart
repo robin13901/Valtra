@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a household.
 ///
@@ -18,7 +19,7 @@ class HouseholdFormDialog extends StatefulWidget {
     BuildContext context, {
     Household? household,
   }) {
-    return showDialog<HouseholdFormData>(
+    return showEntrySheet<HouseholdFormData>(
       context: context,
       builder: (context) => HouseholdFormDialog(household: household),
     );
@@ -59,9 +60,19 @@ class _HouseholdFormDialogState extends State<HouseholdFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(isEditing ? l10n.editHousehold : l10n.createHousehold),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -118,16 +129,6 @@ class _HouseholdFormDialogState extends State<HouseholdFormDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

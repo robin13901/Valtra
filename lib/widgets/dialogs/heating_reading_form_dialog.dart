@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/app_database.dart';
 import '../../utils/decimal_input.dart';
+import '../entry_sheet.dart';
 
 /// Dialog for creating or editing a heating reading.
 ///
@@ -34,7 +35,7 @@ class HeatingReadingFormDialog extends StatefulWidget {
     double? nextValue,
     Future<void> Function(HeatingReadingFormData data)? onSaveCallback,
   }) {
-    return showDialog<HeatingReadingFormData>(
+    return showEntrySheet<HeatingReadingFormData>(
       context: context,
       builder: (context) => HeatingReadingFormDialog(
         reading: reading,
@@ -104,11 +105,21 @@ class _HeatingReadingFormDialogState extends State<HeatingReadingFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return AlertDialog(
+    return EntrySheetFrame(
       title: Text(
         _isEditMode ? l10n.editHeatingReading : l10n.addHeatingReading,
       ),
-      content: Form(
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _hasValidationError ? null : _onSave,
+          child: Text(l10n.save),
+        ),
+      ],
+      child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -160,16 +171,6 @@ class _HeatingReadingFormDialogState extends State<HeatingReadingFormDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _hasValidationError ? null : _onSave,
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 

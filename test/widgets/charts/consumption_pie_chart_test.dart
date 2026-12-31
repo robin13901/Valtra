@@ -160,7 +160,7 @@ void main() {
       final pieChart = tester.widget<PieChart>(find.byType(PieChart));
       // centerSpaceRadius > 0 means donut shape
       expect(pieChart.data.centerSpaceRadius, greaterThan(0));
-      expect(pieChart.data.centerSpaceRadius, 40.0);
+      expect(pieChart.data.centerSpaceRadius, 56.0);
     });
 
     testWidgets('renders with single slice',

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:valtra/l10n/app_localizations.dart';
 import 'package:valtra/services/interpolation/models.dart';
+import 'package:valtra/widgets/charts/chart_style.dart';
 import 'package:valtra/widgets/charts/monthly_bar_chart.dart';
 
 void main() {
@@ -276,8 +277,9 @@ void main() {
 
       final barChart = tester.widget<BarChart>(find.byType(BarChart));
       final data = barChart.data;
-      // maxY should be 200 * 1.2 = 240
-      expect(data.maxY, closeTo(240.0, 0.01));
+      // maxY is the next "nice" step at or above the largest cost (200)
+      expect(data.maxY, closeTo(200.0, 0.01));
+      expect(data.minY, 0);
     });
   });
 
@@ -530,8 +532,8 @@ void main() {
   // BAR-02: Glow effect tests
   // ---------------------------------------------------------------
 
-  group('MonthlyBarChart - glow effect (BAR-02)', () {
-    testWidgets('highlighted bar has backDrawRodData with translucent color',
+  group('MonthlyBarChart - highlight (BAR-02)', () {
+    testWidgets('highlighted bar is full colour, the others dimmed',
         (tester) async {
       final periods = buildSamplePeriods(); // 3 periods: Jan, Feb, Mar 2025
 
@@ -545,14 +547,11 @@ void main() {
       final barChart = tester.widget<BarChart>(find.byType(BarChart));
       final data = barChart.data;
 
-      // Bar at index 1 (February) should have backDrawRodData.show = true
       final highlightedBar = data.barGroups[1].barRods[0];
-      expect(highlightedBar.backDrawRodData.show, isTrue);
-      expect(highlightedBar.backDrawRodData.toY, highlightedBar.toY);
-
-      // Non-highlighted bars should have backDrawRodData.show = false
       final normalBar = data.barGroups[0].barRods[0];
-      expect(normalBar.backDrawRodData.show, isFalse);
+      expect(highlightedBar.color!.a, closeTo(1.0, 0.01));
+      expect(normalBar.color!.a, closeTo(ChartStyle.dimmedAlpha, 0.01));
+      expect(highlightedBar.borderRadius, ChartStyle.rodBorderRadius);
     });
 
     testWidgets('highlighted bar has full opacity', (tester) async {
@@ -613,14 +612,15 @@ void main() {
 
       // Normal bar should have higher opacity
       final normalAlpha = data.barGroups[0].barRods[0].color!.a;
-      // Extrapolated bar should have lower opacity (0.3)
+      // Extrapolated bar is drawn faint
       final extraAlpha = data.barGroups[1].barRods[0].color!.a;
 
       expect(normalAlpha, greaterThan(extraAlpha));
-      expect(extraAlpha, closeTo(0.3, 0.05));
+      expect(extraAlpha, closeTo(ChartStyle.partialAlpha, 0.05));
     });
 
-    testWidgets('past bars have medium-high opacity', (tester) async {
+    testWidgets('past bars are full colour without a highlight',
+        (tester) async {
       final periods = buildSamplePeriods(); // All in past (2025)
 
       await tester.pumpWidget(buildTestWidget(
@@ -632,10 +632,8 @@ void main() {
       final barChart = tester.widget<BarChart>(find.byType(BarChart));
       final data = barChart.data;
 
-      // Past bars should have alpha around 0.5 (dimmed for contrast with highlighted)
       for (final group in data.barGroups) {
-        final alpha = group.barRods[0].color!.a;
-        expect(alpha, closeTo(0.5, 0.05));
+        expect(group.barRods[0].color!.a, closeTo(1.0, 0.01));
       }
     });
   });
@@ -645,19 +643,17 @@ void main() {
   // ---------------------------------------------------------------
 
   group('MonthlyBarChart - axis style (AXIS-01/02/03)', () {
-    testWidgets('has no left border (AXIS-01)', (tester) async {
+    testWidgets('has no border at all', (tester) async {
       await tester.pumpWidget(buildTestWidget(
         periods: buildSamplePeriods(),
       ));
       await tester.pumpAndSettle();
 
       final barChart = tester.widget<BarChart>(find.byType(BarChart));
-      final border = barChart.data.borderData.border;
-      expect(border.left, BorderSide.none);
-      expect(border.bottom, isNot(BorderSide.none));
+      expect(barChart.data.borderData.show, isFalse);
     });
 
-    testWidgets('grid lines are dashed horizontal only', (tester) async {
+    testWidgets('grid lines are solid horizontal hairlines only', (tester) async {
       await tester.pumpWidget(buildTestWidget(
         periods: buildSamplePeriods(),
       ));
@@ -669,7 +665,7 @@ void main() {
       expect(gridData.drawVerticalLine, isFalse);
 
       final line = gridData.getDrawingHorizontalLine(50);
-      expect(line.dashArray, [4, 4]);
+      expect(line.dashArray, isNull);
     });
   });
 }

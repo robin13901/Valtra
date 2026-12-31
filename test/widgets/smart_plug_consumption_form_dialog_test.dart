@@ -259,7 +259,8 @@ void main() {
 
       expect(result, isNotNull);
       final now = DateTime.now();
-      final expectedMonth = (now.month % 12) + 1;
+      // The wheel does not wrap: in December it stays on December.
+      final expectedMonth = now.month == 12 ? 12 : now.month + 1;
       expect(result!.month.month, expectedMonth);
       expect(result!.month.year, now.year);
       expect(result!.valueKwh, 10.0);

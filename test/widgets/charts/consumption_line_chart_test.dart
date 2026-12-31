@@ -295,7 +295,7 @@ void main() {
     // ---------------------------------------------------------------
 
     group('ConsumptionLineChart - axis style (AXIS-01/02)', () {
-      testWidgets('has no left border (AXIS-01)', (tester) async {
+      testWidgets('has no border at all', (tester) async {
         final dataPoints = [
           ChartDataPoint(timestamp: DateTime(2026, 1, 15), value: 100, isInterpolated: false),
           ChartDataPoint(timestamp: DateTime(2026, 2, 15), value: 150, isInterpolated: false),
@@ -312,11 +312,10 @@ void main() {
 
         final lineChart = tester.widget<LineChart>(find.byType(LineChart));
         final data = lineChart.data;
-        expect(data.borderData.border.left, BorderSide.none);
-        expect(data.borderData.border.bottom, isNot(BorderSide.none));
+        expect(data.borderData.show, isFalse);
       });
 
-      testWidgets('grid lines are dashed horizontal only', (tester) async {
+      testWidgets('grid lines are solid horizontal hairlines only', (tester) async {
         final dataPoints = [
           ChartDataPoint(timestamp: DateTime(2026, 1, 15), value: 100, isInterpolated: false),
         ];
@@ -336,10 +335,10 @@ void main() {
         expect(data.gridData.drawVerticalLine, isFalse);
 
         final line = data.gridData.getDrawingHorizontalLine(50);
-        expect(line.dashArray, [4, 4]);
+        expect(line.dashArray, isNull);
       });
 
-      testWidgets('left titles use ChartAxisStyle with unit', (tester) async {
+      testWidgets('left titles use the shared ChartStyle', (tester) async {
         final dataPoints = [
           ChartDataPoint(timestamp: DateTime(2026, 1, 15), value: 100, isInterpolated: false),
         ];
@@ -356,7 +355,7 @@ void main() {
         final lineChart = tester.widget<LineChart>(find.byType(LineChart));
         final data = lineChart.data;
         expect(data.titlesData.leftTitles.sideTitles.showTitles, isTrue);
-        expect(data.titlesData.leftTitles.sideTitles.reservedSize, 48);
+        expect(data.titlesData.leftTitles.sideTitles.reservedSize, 40);
       });
     });
   });

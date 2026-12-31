@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/number_format_service.dart';
-import '../liquid_glass_widgets.dart';
+import 'chart_style.dart';
 
+/// Yearly KPIs as a tile grid: total consumption (with year-over-year trend),
+/// total cost and the projected year-end total.
 class YearlySummaryCard extends StatelessWidget {
   final int year;
   final double? totalConsumption;
@@ -37,105 +39,54 @@ class YearlySummaryCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
-    return GlassCard(
-      child: Column(
-        children: [
-          Text(
-            l10n.totalForYear(year.toString()),
-            style: theme.textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 8),
-          // Total consumption
-          Text(
-            totalConsumption != null
-                ? '${ValtraNumberFormat.consumption(totalConsumption!, locale)} $unit'
-                : '—',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          // Total cost
-          if (totalCost != null && currencySymbol != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${ValtraNumberFormat.consumption(totalCost!, locale)} $currencySymbol',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          // Extrapolated year-end projection
-          if (extrapolatedTotal != null) ...[
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.trending_flat, size: 16, color: color.withValues(alpha: 0.7)),
-                const SizedBox(width: 4),
-                Text(
-                  l10n.projectedTotal(
-                    '${ValtraNumberFormat.consumption(extrapolatedTotal!, locale)} $unit',
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: color.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-            if (extrapolationBasisMonths != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                l10n.basedOnMonths(extrapolationBasisMonths!),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ],
-          // Year-over-year change
-          if (totalConsumption != null &&
-              previousYearTotal != null &&
-              previousYearTotal! > 0) ...[
-            const SizedBox(height: 8),
-            _buildYoyChange(context, l10n),
-          ],
-        ],
+    final tiles = <Widget>[
+      KpiTile(
+        label: l10n.totalForYear(year.toString()),
+        value: totalConsumption != null
+            ? '${ValtraNumberFormat.consumption(totalConsumption!, locale)} $unit'
+            : null,
+        valueColor: color,
+        hint: _buildYearOverYearChange(l10n),
       ),
-    );
+      if (totalCost != null && currencySymbol != null)
+        KpiTile(
+          label: l10n.totalCost,
+          value:
+              '${ValtraNumberFormat.consumption(totalCost!, locale)} $currencySymbol',
+        ),
+      if (extrapolatedTotal != null)
+        KpiTile(
+          label: l10n.projectedTotalLabel,
+          value:
+              '${ValtraNumberFormat.consumption(extrapolatedTotal!, locale)} $unit',
+          hint: extrapolationBasisMonths == null
+              ? null
+              : Text(
+                  l10n.basedOnMonths(extrapolationBasisMonths!),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+        ),
+    ];
+
+    return KpiGrid(tiles: tiles);
   }
 
-  Widget _buildYoyChange(BuildContext context, AppLocalizations l10n) {
+  Widget? _buildYearOverYearChange(AppLocalizations l10n) {
+    if (totalConsumption == null ||
+        previousYearTotal == null ||
+        previousYearTotal! <= 0) {
+      return null;
+    }
     final change =
         ((totalConsumption! - previousYearTotal!) / previousYearTotal!) * 100;
-    final changeStr = change >= 0
+    final changeText = change >= 0
         ? '+${change.toStringAsFixed(1)}'
         : change.toStringAsFixed(1);
-    final isIncrease = change > 0;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          isIncrease ? Icons.trending_up : Icons.trending_down,
-          size: 16,
-          color: isIncrease
-              ? Theme.of(context).colorScheme.error
-              : Colors.green,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          l10n.changeFromLastYear(changeStr),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isIncrease
-                    ? Theme.of(context).colorScheme.error
-                    : Colors.green,
-              ),
-        ),
-      ],
+    return TrendIndicator(
+      changePercent: change,
+      label: l10n.changeFromLastYear(changeText),
     );
   }
 }

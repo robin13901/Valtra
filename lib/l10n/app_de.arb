@@ -79,12 +79,14 @@
   "deleteConsumption": "Verbrauch löschen",
   "noConsumption": "Noch keine Verbrauchseinträge.",
   "deleteConsumptionConfirm": "Möchten Sie diesen Eintrag wirklich löschen?",
-  "selectMonth": "Monat w\u00e4hlen",
-  "entryExistsForMonth": "Eintrag f\u00fcr diesen Monat existiert bereits. Er wird aktualisiert.",
-  "consumptionForMonth": "Verbrauch f\u00fcr {month}",
+  "selectMonth": "Monat wählen",
+  "entryExistsForMonth": "Eintrag für diesen Monat existiert bereits. Er wird aktualisiert.",
+  "consumptionForMonth": "Verbrauch für {month}",
   "@consumptionForMonth": {
     "placeholders": {
-      "month": {"type": "String"}
+      "month": {
+        "type": "String"
+      }
     }
   },
   "smartPlugCount": "{count, plural, =0{Keine Smart Plugs} =1{1 Smart Plug} other{{count} Smart Plugs}}",
@@ -151,19 +153,25 @@
   "gasKwhPerCubicMeter": "{value} kWh/m³",
   "@gasKwhPerCubicMeter": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "gasValueKwh": "{value} kWh",
   "@gasValueKwh": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "gasConsumptionKwh": "+{value} kWh seit vorheriger Ablesung",
   "@gasConsumptionKwh": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "defaultGasConversionFactor": "Standard: 10,3 kWh/m³ (deutsches Erdgas)",
@@ -174,22 +182,34 @@
   "consumptionValue": "{value} {unit}",
   "@consumptionValue": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "monthlyConsumptionValue": "{value} {unit} im {month}",
   "@monthlyConsumptionValue": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"},
-      "month": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
     }
   },
   "analyticsFor": "Analyse für {meterType}",
   "@analyticsFor": {
     "placeholders": {
-      "meterType": {"type": "String"}
+      "meterType": {
+        "type": "String"
+      }
     }
   },
   "previousMonth": "Vorheriger Monat",
@@ -198,8 +218,12 @@
   "averageConsumption": "Durchschnitt: {value} {unit}",
   "@averageConsumption": {
     "placeholders": {
-      "value": {"type": "String"},
-      "unit": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "yearlyAnalytics": "Jahresanalyse",
@@ -211,31 +235,41 @@
   "totalForYear": "Gesamt für {year}",
   "@totalForYear": {
     "placeholders": {
-      "year": {"type": "String"}
+      "year": {
+        "type": "String"
+      }
     }
   },
   "changeFromLastYear": "{change}% ggü. Vorjahr",
   "@changeFromLastYear": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
   "totalForMonth": "Gesamt für {month}",
   "@totalForMonth": {
     "placeholders": {
-      "month": {"type": "String"}
+      "month": {
+        "type": "String"
+      }
     }
   },
   "changeFromLastMonth": "{change}% ggü. Vormonat",
   "@changeFromLastMonth": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
   "noYearlyData": "Keine Daten für {year}",
   "@noYearlyData": {
     "placeholders": {
-      "year": {"type": "String"}
+      "year": {
+        "type": "String"
+      }
     }
   },
   "smartPlugAnalytics": "Smart-Plug-Analyse",
@@ -250,7 +284,7 @@
   "totalTracked": "Gesamt erfasst",
   "totalElectricity": "Gesamtstrom",
   "periodMonthly": "Monatlich",
-  "periodYearly": "J\u00e4hrlich",
+  "periodYearly": "Jährlich",
   "appearance": "Darstellung",
   "themeMode": "Design",
   "themeLight": "Hell",
@@ -272,8 +306,12 @@
   "tierLimit": "Bis {limit} {unit}",
   "@tierLimit": {
     "placeholders": {
-      "limit": {"type": "String"},
-      "unit": {"type": "String"}
+      "limit": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
     }
   },
   "tierUnlimited": "Rest",
@@ -294,18 +332,22 @@
   "deleteCostConfigConfirm": "Kosteneinstellung für {meterType} löschen?",
   "@deleteCostConfigConfirm": {
     "placeholders": {
-      "meterType": {"type": "String"}
+      "meterType": {
+        "type": "String"
+      }
     }
   },
   "costSummary": "Kostenübersicht",
   "costComparison": "{change}% gg. Vorjahr",
   "@costComparison": {
     "placeholders": {
-      "change": {"type": "String"}
+      "change": {
+        "type": "String"
+      }
     }
   },
-  "pricePerKwh": "\u20AC/kWh",
-  "pricePerCubicMeter": "\u20AC/m\u00B3",
+  "pricePerKwh": "€/kWh",
+  "pricePerCubicMeter": "€/m³",
   "costNotConfigured": "Preise in Haushalt-Einstellungen konfigurieren, um Kosten zu sehen",
   "saveCostConfig": "Speichern",
   "costConfigSaved": "Kosteneinstellung gespeichert",
@@ -322,7 +364,9 @@
   "profileValidFrom": "Gültig ab {date}",
   "@profileValidFrom": {
     "placeholders": {
-      "date": {"type": "String"}
+      "date": {
+        "type": "String"
+      }
     }
   },
   "monthlyProgress": "Monatsverlauf",
@@ -343,48 +387,58 @@
   "previousReading": "Vorheriger Wert: {value}",
   "@previousReading": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "readingTooLow": "Muss >= {value} sein",
   "@readingTooLow": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
-  "deleteConfirmTitle": "{item} l\u00f6schen?",
+  "deleteConfirmTitle": "{item} löschen?",
   "@deleteConfirmTitle": {
     "placeholders": {
-      "item": {"type": "String"}
+      "item": {
+        "type": "String"
+      }
     }
   },
-  "deleteCannotUndo": "Diese Aktion kann nicht r\u00fcckg\u00e4ngig gemacht werden.",
+  "deleteCannotUndo": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "projected": "Hochgerechnet",
   "projectedTotal": "Hochgerechnet: {value}",
   "@projectedTotal": {
     "placeholders": {
-      "value": {"type": "String"}
+      "value": {
+        "type": "String"
+      }
     }
   },
   "basedOnMonths": "Basierend auf {count} Monaten",
   "@basedOnMonths": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "backupRestore": "Sicherung & Wiederherstellung",
-  "exportDatabase": "Datenbank exportieren",
-  "importDatabase": "Datenbank importieren",
+  "exportDatabase": "Meine Daten sichern",
+  "importDatabase": "Aus Backup wiederherstellen",
   "exportInProgress": "Datenbank wird exportiert...",
   "importInProgress": "Datenbank wird importiert...",
-  "backupExportSuccess": "Datenbank erfolgreich exportiert",
+  "backupExportSuccess": "Backup bereit zum Teilen",
   "importSuccess": "Datenbank erfolgreich importiert. Neustart...",
-  "importFailed": "Import fehlgeschlagen",
-  "importConfirmTitle": "Datenbank ersetzen?",
-  "importConfirmMessage": "Alle aktuellen Daten werden durch die importierte Sicherung ersetzt. Eine Sicherheitskopie wird automatisch erstellt. Fortfahren?",
-  "invalidBackupFile": "Ung\u00fcltige Sicherungsdatei. Bitte eine g\u00fcltige Valtra-Datenbank ausw\u00e4hlen.",
+  "importFailed": "Wiederherstellung fehlgeschlagen",
+  "importConfirmTitle": "Alle Daten ersetzen?",
+  "importConfirmMessage": "Beim nächsten Start der App werden alle aktuellen Haushalte, Zählerstände und Einstellungen DAUERHAFT durch den Inhalt dieses Backups ersetzt. Die bisherige Datenbank wird als Sicherheitskopie aufbewahrt.",
+  "invalidBackupFile": "Ungültige Backup-Datei. Bitte ein gültiges Valtra-Backup auswählen.",
   "backupCreated": "Sicherheitskopie erstellt",
-  "validatingFile": "Datei wird \u00fcberpr\u00fcft...",
+  "validatingFile": "Datei wird überprüft...",
   "list": "Liste",
   "showCosts": "Kosten anzeigen",
   "showConsumption": "Verbrauch anzeigen",
@@ -399,8 +453,12 @@
   "consumptionWithPercent": "{value} kWh ({percent}%)",
   "@consumptionWithPercent": {
     "placeholders": {
-      "value": {"type": "String"},
-      "percent": {"type": "String"}
+      "value": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
     }
   },
   "personCount": "Anzahl Personen",
@@ -411,8 +469,12 @@
   "smartPlugCoverage": "Smart Plugs: {kwh} kWh ({percent}%)",
   "@smartPlugCoverage": {
     "placeholders": {
-      "kwh": { "type": "String" },
-      "percent": { "type": "String" }
+      "kwh": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
     }
   },
   "total": "Gesamt",
@@ -421,7 +483,9 @@
   "meterResetMessage": "Der Wert ist niedriger als die letzte Ablesung ({previousValue}). Wurde der Zähler gewechselt oder zurückgesetzt?",
   "@meterResetMessage": {
     "placeholders": {
-      "previousValue": { "type": "String" }
+      "previousValue": {
+        "type": "String"
+      }
     }
   },
   "oldMeterFinalValue": "Endstand des alten Zählers (optional)",
@@ -429,10 +493,22 @@
   "oldMeterFinalValueTooLow": "Muss >= {value} sein",
   "@oldMeterFinalValueTooLow": {
     "placeholders": {
-      "value": { "type": "String" }
+      "value": {
+        "type": "String"
+      }
     }
   },
   "confirmReset": "Wechsel bestätigen",
   "newCounterStarted": "Neuer Zähler gestartet",
-  "meterChanged": "Zählerwechsel"
+  "meterChanged": "Zählerwechsel",
+  "exportDatabaseSubtitle": "Erstellt eine teilbare Kopie aller Haushalte & Zählerstände",
+  "importDatabaseSubtitle": "Ersetzt ALLE aktuellen Daten durch eine Backup-Datei",
+  "exportFailed": "Backup fehlgeschlagen",
+  "importConfirmAction": "Ersetzen",
+  "restoreStagedTitle": "Backup vorgemerkt",
+  "restoreStagedMessage": "Das Backup wird beim nächsten Start der App eingespielt.\n\nSchließe die App jetzt vollständig (über den App-Umschalter) und öffne sie erneut.",
+  "understood": "Verstanden",
+  "projectedTotalLabel": "Hochrechnung Jahresende",
+  "meters": "Zähler",
+  "homeHint": "Zum Wechseln des Haushalts die Karten wischen"
 }
